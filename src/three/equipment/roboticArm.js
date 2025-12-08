@@ -1,0 +1,424 @@
+// 机械臂代码
+import { BaseEquipment } from "./baseEquipment";
+import * as THREE from "three";
+
+export default class RoboticArm extends BaseEquipment {
+    constructor(scene, config = {}) {
+        const fullConfig = {
+            equipmentType: "ROBOTICARM",
+            position: { x: 0, y: 0, z: 0 },
+            rotation: { x: 0, y: 0, z: 0 },
+            name: "RoboticArm",
+            ...config
+        };
+        super(fullConfig);
+
+        this.scene = scene;
+        this.group = new THREE.Group();
+        this.parts = {};
+        this.bones = {};
+
+        // 基座
+        this.baseRadius = 1.5;
+        this.baseHeight = 2.1;
+
+        // 肩关节
+        this.shouldersRadiusTop = 1.47;
+        this.shouldersRadiusBottom = 1.5;
+        this.shouldersHeight = 0.24;
+
+        // 大臂
+        this.upperArmsRadiusTop1 = 1.2;
+        this.upperArmsRadiusBottom1 = 1.44;
+        this.upperArmsHeight1 = 1.2;
+        this.upperArmsFrustumTopWidth = 3.6;
+        this.upperArmsFrustumBottomWidth = 4.2;
+        this.upperArmsFrustumTopLength = 1.5;
+        this.upperArmsFrustumBottomLength = 2.1;
+        this.upperArmsFrustumHeight = 0.24;
+        this.upperArmsRadiusTop2 = 0.9;
+        this.upperArmsRadiusBottom2 = 1.2;
+        this.upperArmsHeight2 = 0.3;
+
+        // 肘关节
+        this.elbowRadius = 0.9;
+        this.elbowHeight = 1.8;
+
+        // 小臂
+        this.lowerArmWidth = 1.2;
+        this.lowerArmDepth = 1.2;
+        this.lowerArmHeight = 3.0;
+        this.lowerArmsFrustumTopWidth = 2.4;
+        this.lowerArmsFrustumBottomWidth = 3.0;
+        this.lowerArmsFrustumTopLength = 0.9;
+        this.lowerArmsFrustumBottomLength = 1.2;
+        this.lowerArmsFrustumHeight = 0.24;
+        this.lowerArmsRadiusTop1 = 0.45;
+        this.lowerArmsRadiusBottom1 = 0.75;
+        this.lowerArmHeight1 = 0.3;
+
+        // 腕关节
+        this.wristRadius = 0.6;
+        this.wristHeight = 1.2;
+
+        // 末端执行器
+        this.endEffectorRadiusTop = 0.42;
+        this.endEffectorRadiusBottom = 0.54;
+        this.endEffectorHeight = 3.9;
+
+        this.preBaseHeight = this.baseHeight;// 用于检测基座高度变化
+        this.preUpperArmsFrustumBottomWidth = this.upperArmsFrustumBottomWidth;// 用于检测大臂长度变化
+        this.preLowerArmHeight = this.lowerArmHeight;// 用于检测小臂长度变化
+        this.preEndEffectorHeight = this.endEffectorHeight;// 用于检测末端执行器高度变化
+
+        this.shareMaterials = {
+            base: new THREE.MeshPhongMaterial({
+                color: 0xFFFFFF,
+                specular: 0xAAAAAA,
+                side: THREE.DoubleSide
+            }),
+        }
+
+        this._initStructure();
+
+        this.setInitialPose();
+    }
+
+    _initStructure() {
+        // 创建各个部件
+        this.parts.bases = new THREE.Group();
+        const base = this._createBase();
+        this.parts.bases.add(base);
+
+        this.parts.shoulders = new THREE.Group();
+        const shoulder = this._createShoulder();
+        this.parts.shoulders.add(shoulder);
+
+        this.parts.upperArms = new THREE.Group();
+        const upperArm1 = this._createUpperArm1();
+        const upperArm2 = this._createUpperArm2(-(this.upperArmsRadiusTop1 - this.shouldersHeight * 2), Math.PI / 2);
+        const upperArm3 = this._createUpperArm2(this.upperArmsRadiusTop1 - this.shouldersHeight * 2, -Math.PI / 2);
+        const upperArm4 = this._createUpperArm4(-(this.upperArmsRadiusTop1 - this.shouldersHeight * 2), Math.PI / 2);
+        const upperArm5 = this._createUpperArm4(this.upperArmsRadiusTop1 - this.shouldersHeight * 2, -Math.PI / 2);
+        this.parts.upperArms.add(upperArm1, upperArm2, upperArm3, upperArm4, upperArm5);
+
+        this.parts.elbows = new THREE.Group();
+        const elbow = this._createElbow();
+        this.parts.elbows.add(elbow);
+
+        this.parts.lowerArms = new THREE.Group();
+        const lowerArm1 = this._createLowerArm1();
+        const lowerArm2 = this._createLowerArm2(-(this.lowerArmWidth / 2 + this.lowerArmsFrustumHeight / 2), Math.PI / 2);
+        const lowerArm3 = this._createLowerArm2(this.lowerArmWidth / 2 + this.lowerArmsFrustumHeight / 2, -Math.PI / 2);
+        const lowerArm4 = this._createLowerArm3(-(this.lowerArmsRadiusTop1 + this.lowerArmHeight1), Math.PI / 2);
+        const lowerArm5 = this._createLowerArm3(this.lowerArmsRadiusTop1 + this.lowerArmHeight1, -Math.PI / 2);
+        this.parts.lowerArms.add(lowerArm1, lowerArm2, lowerArm3, lowerArm4, lowerArm5);
+
+        this.parts.wrists = new THREE.Group();
+        const wrist = this._createWrist();
+        this.parts.wrists.add(wrist);
+
+        this.parts.endEffectors = new THREE.Group();
+        const endEffector = this._createEndEffector();
+        this.parts.endEffectors.add(endEffector);
+
+        // 重新构建骨骼层级 - 关键修改
+        this.bones.base = new THREE.Group();
+        this.bones.shoulderJoint = new THREE.Group(); // 肩关节旋转节点
+        this.bones.upperArm = new THREE.Group();     // 大臂容器
+        this.bones.elbowJoint = new THREE.Group();   // 肘关节旋转节点  
+        this.bones.lowerArm = new THREE.Group();     // 小臂容器
+        this.bones.wristJoint = new THREE.Group();   // 腕关节旋转节点
+        this.bones.endEffector = new THREE.Group();  // 末端执行器容器
+
+        // 设置层级关系 - 关键修改
+        this.bones.base.add(this.parts.bases);
+
+        // 肩关节位于基座上方
+        this.bones.base.add(this.bones.shoulderJoint);
+        this.bones.shoulderJoint.position.y = this.baseHeight + this.shouldersHeight / 2;
+        this.bones.shoulderJoint.add(this.parts.shoulders);
+        this.parts.shoulders.position.y = 0; // 重置位置，由关节节点控制
+
+        // 大臂连接着肩关节
+        this.bones.shoulderJoint.add(this.bones.upperArm);
+        this.bones.upperArm.add(this.parts.upperArms);
+        this.parts.upperArms.position.y = this.upperArmsHeight1 / 2; // 调整到大臂中心
+
+        // 肘关节连接着大臂末端
+        this.bones.upperArm.add(this.bones.elbowJoint);
+        this.bones.elbowJoint.position.y = this.parts.upperArms.position.y + this.upperArmsFrustumBottomWidth; // 定位到大臂末端
+        this.bones.elbowJoint.add(this.parts.elbows);
+        this.parts.elbows.position.set(0, 0, 0); // 肘关节部件在旋转中心
+
+        // 小臂连接着肘关节
+        this.bones.elbowJoint.add(this.bones.lowerArm);
+        this.bones.lowerArm.add(this.parts.lowerArms);
+        this.parts.lowerArms.position.y = this.lowerArmHeight / 2; // 调整到小臂中心
+
+        // 腕关节连接着小臂末端
+        this.bones.lowerArm.add(this.bones.wristJoint);
+        this.bones.wristJoint.position.y = this.lowerArmHeight + this.lowerArmsFrustumBottomLength + this.lowerArmsRadiusBottom1; // 定位到小臂末端
+        this.bones.wristJoint.add(this.parts.wrists);
+        this.parts.wrists.position.set(0, 0, 0); // 腕关节部件在旋转中心
+
+        // 末端执行器连接着腕关节
+        this.bones.wristJoint.add(this.bones.endEffector);
+        this.bones.endEffector.add(this.parts.endEffectors);
+        this.parts.endEffectors.position.y = this.endEffectorHeight / 2; // 调整到末端执行器中心
+
+        this.group.add(this.bones.base);
+
+        this.group.userData.baseHeight = this.baseHeight;
+        this.group.userData.upperArmsFrustumBottomWidth = this.upperArmsFrustumBottomWidth;
+        this.group.userData.lowerArmHeight = this.lowerArmHeight;
+        this.group.userData.endEffectorHeight = this.endEffectorHeight;
+        this.group.name = "roboticArm";
+        this.scene.add(this.group);
+    }
+
+    updateParameters(params) {
+        if (params.baseHeight !== undefined) {
+            this.baseHeight = params.baseHeight;
+        }
+        if (params.upperArmsFrustumBottomWidth !== undefined) {
+            this.upperArmsFrustumBottomWidth = params.upperArmsFrustumBottomWidth;
+            this.upperArmsFrustumTopWidth = this.upperArmsFrustumBottomWidth - 0.8;
+
+        }
+        if (params.lowerArmHeight !== undefined) {
+            this.lowerArmHeight = params.lowerArmHeight;
+        }
+        if (params.endEffectorHeight !== undefined) {
+            this.endEffectorHeight = params.endEffectorHeight;
+        }
+
+        // 触发结构重建
+        this._updateAllStructure();
+
+        this.setInitialPose();
+
+        this.preBaseHeight = this.baseHeight;
+        this.preUpperArmsFrustumBottomWidth = this.upperArmsFrustumBottomWidth;
+        this.preLowerArmHeight = this.lowerArmHeight;
+        this.preEndEffectorHeight = this.endEffectorHeight;
+    }
+
+    // 在线修改方法
+    update() {
+        // 检测基座高度
+        if (this.baseHeight !== this.preBaseHeight) {
+            this._updateAllStructure();
+            this.preBaseHeight = this.baseHeight;
+        }
+        // 检测大臂长度
+        if (this.upperArmsFrustumBottomWidth !== this.preUpperArmsFrustumBottomWidth) {
+            this.upperArmsFrustumTopWidth = this.upperArmsFrustumBottomWidth - 0.8;
+            this._updateAllStructure();
+            this.preUpperArmsFrustumBottomWidth = this.upperArmsFrustumBottomWidth;
+        }
+        // 检测小臂长度
+        if (this.lowerArmHeight !== this.preLowerArmHeight) {
+            this._updateAllStructure();
+            this.preLowerArmHeight = this.lowerArmHeight;
+        }
+        // 检测末端执行器高度
+        if (this.endEffectorHeight !== this.preEndEffectorHeight) {
+            this._updateAllStructure();
+            this.preEndEffectorHeight = this.endEffectorHeight;
+        }
+    }
+
+    // 创建基座
+    _createBase() {
+        const BaseGeometry = new THREE.CylinderGeometry(this.baseRadius, this.baseRadius, this.baseHeight, 100, 150);
+        const base = new THREE.Mesh(BaseGeometry, this.shareMaterials.base);
+        base.position.set(0, this.baseHeight / 2, 0);
+        return base;
+    }
+
+    // 创建肘关节
+    _createShoulder() {
+        const ShoulderGeometry = new THREE.CylinderGeometry(this.shouldersRadiusTop, this.shouldersRadiusBottom, this.shouldersHeight, 100, 150);
+        const shoulder = new THREE.Mesh(ShoulderGeometry, this.shareMaterials.base);
+        shoulder.position.set(0, 0, 0); // 位置由关节节点控制
+        return shoulder;
+    }
+
+    // 创建大臂
+    _createUpperArm1() {
+        const UpperArmGeometry = new THREE.CylinderGeometry(this.upperArmsRadiusTop1, this.upperArmsRadiusBottom1, this.upperArmsHeight1, 100, 150);
+        const upperArm = new THREE.Mesh(UpperArmGeometry, this.shareMaterials.base);
+        upperArm.position.set(0, 0, 0); // 位置由容器控制
+        return upperArm;
+    }
+
+    // 创建大臂
+    _createUpperArm2(x, rotationZ) {
+        const UpperArmGeometry = new THREE.CylinderGeometry(this.upperArmsRadiusTop2, this.upperArmsRadiusBottom2, this.upperArmsHeight2, 100, 150);
+        const upperArm = new THREE.Mesh(UpperArmGeometry, this.shareMaterials.base);
+        upperArm.rotation.set(0, 0, rotationZ);
+        upperArm.position.set(x, this.upperArmsFrustumBottomWidth, 0);
+        return upperArm;
+    }
+
+    // 创建大臂
+    _createUpperArm4(x, rotationZ) {
+        const UpperArmGeometry = this.createFrustumGeometry(this.upperArmsFrustumTopWidth, this.upperArmsFrustumTopLength, this.upperArmsFrustumBottomWidth, this.upperArmsFrustumBottomLength, this.upperArmsFrustumHeight);
+        const upperArm = new THREE.Mesh(UpperArmGeometry, this.shareMaterials.base);
+        upperArm.rotation.set(0, 0, rotationZ);
+        upperArm.position.set(x, this.upperArmsHeight1 - this.upperArmsRadiusTop2 + this.upperArmsFrustumBottomWidth / 2, 0);
+        return upperArm;
+    }
+
+    // 手动定义四棱台几何体
+    createFrustumGeometry(topWidth, topLength, bottomWidth, bottomLength, height) {
+        const geometry = new THREE.BufferGeometry();
+
+        // 上底面顶点
+        const topVertices = [
+            new THREE.Vector3(-topWidth / 2, height / 2, -topLength / 2),
+            new THREE.Vector3(topWidth / 2, height / 2, -topLength / 2),
+            new THREE.Vector3(topWidth / 2, height / 2, topLength / 2),
+            new THREE.Vector3(-topWidth / 2, height / 2, topLength / 2)
+        ];
+
+        // 下底面顶点
+        const bottomVertices = [
+            new THREE.Vector3(-bottomWidth / 2, -height / 2, -bottomLength / 2),
+            new THREE.Vector3(bottomWidth / 2, -height / 2, -bottomLength / 2),
+            new THREE.Vector3(bottomWidth / 2, -height / 2, bottomLength / 2),
+            new THREE.Vector3(-bottomWidth / 2, -height / 2, bottomLength / 2)
+        ];
+
+        // 合并顶点
+        const vertices = [...topVertices, ...bottomVertices];
+        const positions = new Float32Array(vertices.length * 3);
+        vertices.forEach((v, i) => {
+            positions[i * 3] = v.x;
+            positions[i * 3 + 1] = v.y;
+            positions[i * 3 + 2] = v.z;
+        });
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+        // 定义面索引
+        const indices = [
+            0, 1, 2, 0, 2, 3,  // 上底面
+            4, 5, 6, 4, 6, 7,  // 下底面
+            0, 1, 5, 0, 5, 4,  // 后侧面
+            1, 2, 6, 1, 6, 5,  // 右侧面
+            2, 3, 7, 2, 7, 6,  // 前侧面
+            3, 0, 4, 3, 4, 7   // 左侧面
+        ];
+        geometry.setIndex(new THREE.Uint32BufferAttribute(indices, 1));
+
+        // 计算法向量
+        geometry.computeVertexNormals();
+        return geometry;
+    }
+
+    // 创建肘关节
+    _createElbow() {
+        const ElbowGeometry = new THREE.CylinderGeometry(this.elbowRadius, this.elbowRadius, this.elbowHeight, 100, 150);
+        const elbow = new THREE.Mesh(ElbowGeometry, this.shareMaterials.base);
+        elbow.rotation.set(0, 0, Math.PI / 2);
+        elbow.position.set(0, 0, 0); // 位置由关节节点控制
+        return elbow;
+    }
+
+    // 创建小臂 
+    _createLowerArm1() {
+        const lowerArmGeometry = new THREE.BoxGeometry(this.lowerArmWidth, this.lowerArmHeight, this.lowerArmDepth);
+        const lowerArm = new THREE.Mesh(lowerArmGeometry, this.shareMaterials.base);
+        lowerArm.position.set(0, 0, 0); // 位置由容器控制
+        return lowerArm;
+    }
+
+    // 创建小臂
+    _createLowerArm2(x, rotationZ) {
+        const lowerArmGeometry = this.createFrustumGeometry(this.lowerArmsFrustumTopWidth, this.lowerArmsFrustumTopLength, this.lowerArmsFrustumBottomWidth, this.lowerArmsFrustumBottomLength, this.lowerArmsFrustumHeight);
+        const lowerArm = new THREE.Mesh(lowerArmGeometry, this.shareMaterials.base);
+        lowerArm.rotation.set(0, 0, rotationZ);
+        lowerArm.position.set(x, this.lowerArmHeight / 2 + this.lowerArmsFrustumBottomLength / 2, 0);
+        return lowerArm;
+    }
+
+    // 创建小臂
+    _createLowerArm3(x, rotationZ) {
+        const lowerArmGeometry = new THREE.CylinderGeometry(this.lowerArmsRadiusTop1, this.lowerArmsRadiusBottom1, this.lowerArmHeight1, 100, 150);
+        const lowerArm = new THREE.Mesh(lowerArmGeometry, this.shareMaterials.base);
+        lowerArm.rotation.set(0, 0, rotationZ);
+        lowerArm.position.set(x, this.lowerArmHeight / 2 + this.lowerArmsFrustumBottomLength + this.lowerArmsRadiusBottom1, 0);
+        return lowerArm;
+    }
+
+    // 创建腕关节
+    _createWrist() {
+        const wristGeometry = new THREE.CylinderGeometry(this.wristRadius, this.wristRadius, this.wristHeight, 100, 150);
+        const wrist = new THREE.Mesh(wristGeometry, this.shareMaterials.base);
+        wrist.rotation.set(0, 0, Math.PI / 2);
+        wrist.position.set(0, 0, 0); // 位置由关节节点控制
+        return wrist;
+    }
+
+    // 创建末端执行器
+    _createEndEffector() {
+        const endEffectorGeometry = new THREE.CylinderGeometry(this.endEffectorRadiusTop, this.endEffectorRadiusBottom, this.endEffectorHeight, 100, 150);
+        const endEffector = new THREE.Mesh(endEffectorGeometry, this.shareMaterials.base);
+        endEffector.position.set(0, 0, 0); // 位置由容器控制
+        return endEffector;
+    }
+
+    // 全结构更新方法
+    _updateAllStructure() {
+        // 移除所有旧组件
+        this._removeAllComponents();
+
+        // 重新初始化结构
+        this._initStructure();
+    }
+
+    // 移除全部组件
+    _removeAllComponents() {
+        this.group.remove(this.bones.base);// 框架
+        this._disposeGroup(this.group);
+    }
+
+    // 安全释放组资源
+    _disposeGroup(group) {
+        group.traverse(child => {
+            if (child.isMesh) {
+                child.geometry.dispose();
+                child.material.dispose();
+            }
+        });
+    }
+
+    // 修改运动控制方法
+    rotateShoulder(angle) {
+        this.bones.shoulderJoint.rotation.y = Math.PI * (angle / 180); // 绕X轴旋转
+    }
+
+    rotateElbow(angle) {
+        this.bones.elbowJoint.rotation.x = Math.PI * (angle / 180); // 绕X轴旋转
+    }
+
+    rotateWrist(angle) {
+        this.bones.wristJoint.rotation.x = Math.PI * (angle / 180); // 绕X轴旋转
+    }
+
+    setPose(pose) {
+        if (pose.shoulder !== undefined) this.rotateShoulder(pose.shoulder);
+        if (pose.elbow !== undefined) this.rotateElbow(pose.elbow);
+        if (pose.wrist !== undefined) this.rotateWrist(pose.wrist);
+    }
+
+    setInitialPose() {
+        this.setPose({
+            base: 0,
+            shoulder: 0,
+            elbow: 45,
+            wrist: 90
+        });
+    }
+}

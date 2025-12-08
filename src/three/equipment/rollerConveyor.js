@@ -1,0 +1,470 @@
+// 滚筒输送线代码
+import { BaseEquipment } from '../equipment/baseEquipment'
+import * as THREE from "three";
+
+export default class rollerConveyor extends BaseEquipment {
+    constructor(scene, config = {}) {
+        const fullConfig = {
+            equipmentType: "CONVEYOR",
+            ...config// 外部传入会覆盖默认值
+        }
+        super(fullConfig);
+
+        this.scene = scene;
+        this.group = new THREE.Group(); // 主容器
+        this.parts = {};               // 部件集合
+
+        this._isAlarming = false;// 是否报警
+        this._isSelected = false;// 是否被选中
+        this._blinkIntervalId = null;
+
+        this.conveyorLength = 16;// 输送线长度
+        this.conveyorWidth = 4;// 输送线宽度
+        this.conveyorHeight = 4;// 输送线高度
+        this.conveyorAngle = 0;// 输送线在y轴的角度
+
+        this.frameworkLength = this.conveyorLength;// 框架初始长度
+        this.frameworkWidth = 0.2; // 框架初始宽度
+        this.frameworkHeight = 1;// 框架初始高度
+
+        this.guardInterval = 0.4;// 护栏和输送线的间隔
+        this.guardrailLength = this.conveyorLength - 0.2;// 护栏长度
+        this.guardrailWidth = 0.2;// 护栏宽度
+        this.guardrailHeight = 0.4;// 护栏高度
+
+        this.drumRadius = 0.4;// 滚筒半径
+        this.drumLength = this.conveyorWidth;// 滚筒长度
+        this.drumInterval = 0.2;//滚筒间隔
+        this.drumSpeed = 0.01; // 滚筒转速
+
+        this.bracketlength = 0.4;// 垂直支架长度
+        this.bracketWidth = 0.2;// 垂直支架宽度
+        this.bracketheight = this.conveyorHeight;// 垂直支架高度
+
+        this.crossbeamLength = this.conveyorWidth;// 水平横梁长度
+        this.crossbeamWidth = this.bracketWidth;// 水平横梁宽度
+        this.crossbeamHeight = this.bracketWidth;// 水平横梁高度
+
+        this.preConveyorLength = this.conveyorLength;// 用于检测输送线长度变化
+        this.preConveyorWidth = this.conveyorWidth;// 用于检测输送线宽度变化
+        this.preConveyorHeight = this.conveyorHeight;// 用于检测输送线高度变化
+        this.preDrumRadius = this.drumRadius;// 用于检测滚筒半径变化
+        this.preDrumSpeed = this.drumSpeed;// 用于检测滚筒转速变化
+        this.preConveyorAngle = this.conveyorAngle;// 用于检测输送线在Y轴角度的变化
+        this.guardrailRemovalHistory = []; // 记录每次删除操作的段
+        this.isShowBrackets = true;
+
+        // 预定义共享几何体
+        // this.shareGeometies = {
+        //     framework : new THREE.BoxGeometry(this.frameworkWidth, this.frameworkHeight, this.frameworkLength),// 框架
+        //     guardrail : new THREE.BoxGeometry(this.guardrailWidth, this.guardrailHeight, this.guardrailLength),// 护栏
+        //     drum : new THREE.CylinderGeometry(this.drumRadius, this.drumRadius, this.drumLength),// 滚筒
+        //     crossbeam : new THREE.BoxGeometry(this.crossbeamLength, this.crossbeamHeight, this.crossbeamWidth),// 水平横梁
+        //     bracket : new THREE.BoxGeometry(this.bracketWidth, this.bracketheight, this.bracketlength),// 垂直支架
+        // }
+
+        // 预定义共享材质
+        this.shareMaterials = {
+            // 框架
+            framework: new THREE.MeshPhongMaterial({
+                color: 0x808080,
+            }),
+            // 护栏
+            guardrail: new THREE.MeshPhongMaterial({
+                // color: 0x07c160,
+                color: 0x6cbd97,
+            }),
+            // 滚筒
+            drum: new THREE.MeshPhongMaterial({
+                color: 0xaaaaaa,
+            }),
+            // 水平横梁
+            crossbeam: new THREE.MeshPhongMaterial({
+                color: 0x999999,
+            }),
+            // 垂直支架
+            bracket: new THREE.MeshPhongMaterial({
+                color: 0x808080,
+            })
+        }
+
+        this._initStructure();
+    }
+
+    // 初始化结构
+    _initStructure() {
+        //==========  框 架 ==========
+        this.parts.frameworks = new THREE.Group();
+        const leftframework = this._CreateFramework(this.conveyorWidth / 2, this.conveyorHeight, 0);
+        const rightframework = this._CreateFramework(-this.conveyorWidth / 2, this.conveyorHeight, 0);
+        this.parts.frameworks.add(leftframework, rightframework)
+
+        // //==========  护 栏 ==========
+        // this.parts.guardrails = new THREE.Group();
+        // const leftGuardrail = this._createGuardrail(this.conveyorWidth / 2, this.conveyorHeight + this.frameworkHeight / 2 + this.guardInterval, 0);
+        // const rightGuardrail = this._createGuardrail(-this.conveyorWidth / 2, this.conveyorHeight + this.frameworkHeight / 2 + this.guardInterval, 0);
+        // this.parts.guardrails.add(leftGuardrail, rightGuardrail);
+
+        //==========  护 栏 ========== 分段创建
+        this.parts.guardrails = new THREE.Group();
+
+        const y = this.conveyorHeight + this.frameworkHeight / 2 + this.guardInterval;
+        const halfLength = this.conveyorLength / 2;
+        const segmentLength = 0.4; // 每段护栏长度（可调，越小越精细）
+
+        // 左右两侧
+        [-1, 1].forEach(side => {
+            let z = -halfLength + segmentLength / 2; // 从头开始
+            while (z < halfLength) {
+                const zStart = z - segmentLength / 2;
+                const zEnd = Math.min(z + segmentLength / 2, halfLength);
+                const x = side * this.conveyorWidth / 2;
+
+                const segment = this._createGuardrail(x, zStart, zEnd, y);
+                if (segment) {
+                    this.parts.guardrails.add(segment);
+                }
+
+                z += segmentLength;
+            }
+        });
+
+        //==========  滚 筒 ==========
+        this.parts.drums = new THREE.Group();
+        const drumNums = Math.floor(this.conveyorLength / (this.drumRadius * 2 + this.drumInterval));
+        for (let i = 0; i < drumNums; i++) {
+            const drum = this._createDrum(0, this.conveyorHeight, this.conveyorLength / 2 - this.drumRadius - (this.drumRadius * 2 + this.drumInterval) * i);
+            this.parts.drums.add(drum);
+        }
+
+        //========== 水平横梁 ==========
+        this.parts.crossbeams = new THREE.Group();
+        const headCrossbeam = this._createCrossbeam(0, this.conveyorHeight / 4, this.conveyorLength / 2 - this.crossbeamWidth);
+        const tailCrossbeam = this._createCrossbeam(0, this.conveyorHeight / 4, -(this.conveyorLength / 2 - this.crossbeamWidth));
+        this.parts.crossbeams.add(headCrossbeam, tailCrossbeam)
+
+        //========== 垂直支架 ==========
+        this.parts.brackets = new THREE.Group();
+        const bracketHeadLeft = this._createBracket(-this.conveyorWidth / 2, this.conveyorHeight / 2, this.conveyorLength / 2 - this.bracketWidth);
+        const bracketHeadRight = this._createBracket(this.conveyorWidth / 2, this.conveyorHeight / 2, this.conveyorLength / 2 - this.bracketWidth);
+        const brackettailLeft = this._createBracket(-this.conveyorWidth / 2, this.conveyorHeight / 2, -(this.conveyorLength / 2 - this.bracketWidth));
+        const brackettailRight = this._createBracket(this.conveyorWidth / 2, this.conveyorHeight / 2, -(this.conveyorLength / 2 - this.bracketWidth));
+        this.parts.brackets.add(bracketHeadLeft, bracketHeadRight, brackettailLeft, brackettailRight)
+
+        //========== 组 装 ==========
+        this.group.add(
+            this.parts.frameworks,// 框架
+            this.parts.guardrails,// 护栏
+            this.parts.drums,// 滚筒
+            this.parts.crossbeams,// 水平横梁
+            this.parts.brackets,// 垂直支架
+        );
+
+        this.group.rotation.y = Math.PI * (this.conveyorAngle / 180); // 设置旋转角度
+
+        this.group.userData.conveyorLength = this.conveyorLength;
+        this.group.userData.conveyorWidth = this.conveyorWidth;
+        this.group.userData.conveyorHeight = this.conveyorHeight;
+        this.group.userData.drumRadius = this.drumRadius;
+        this.group.userData.drumSpeed = this.drumSpeed;
+        this.group.userData.conveyorAngle = this.conveyorAngle;
+        this.group.userData.isShowBrackets = this.isShowBrackets;
+        this.group.name = "rollerConveyor";
+
+        this.scene.add(this.group);
+    }
+
+    // 在线修改方法
+    update() {
+        // 检测输送线长度变化
+        if (this.conveyorLength !== this.preConveyorLength) {
+            this.frameworkLength = this.conveyorLength;
+            this.guardrailLength = this.conveyorLength - 0.2;
+            this._updateAllStructure();
+            // this._updateConveyorLength();
+            this.preConveyorLength = this.conveyorLength;
+        }
+        // 检测输送线宽度变化
+        if (this.conveyorWidth !== this.preConveyorWidth) {
+            this.drumLength = this.conveyorWidth;
+            this.crossbeamLength = this.conveyorWidth;
+            this._updateAllStructure();
+            // this._updateConveyorWidth();
+            this.preConveyorWidth = this.conveyorWidth;
+        }
+        // 检测输送线高度变化
+        if (this.conveyorHeight !== this.preConveyorHeight) {
+            this.bracketheight = this.conveyorHeight;
+            this._updateAllStructure();
+            // this._updateConveyorHeight();
+            this.preConveyorHeight = this.conveyorHeight;
+        }
+        // 检测输送线滚筒半径变化
+        if (this.drumRadius !== this.preDrumRadius) {
+            this._updateAllStructure();
+            // this._updateConveyorHeight();
+            this.preDrumRadius = this.drumRadius;
+        }
+        // 检测输送线滚筒转速变化
+        if (this.drumSpeed !== this.preDrumSpeed) {
+            this._updateDrumRotation(); // 更新滚筒旋转
+            // this._updateConveyorHeight();
+            this.preDrumSpeed = this.drumSpeed;
+        }
+        // 检测输送线在Y轴角度变化
+        if (this.conveyorAngle !== this.preConveyorAngle) {
+            this.setRotation(this.conveyorAngle);// 更新输送线在Y轴角度
+            this.preConveyorAngle = this.conveyorAngle;
+        }
+    }
+
+    // 创建框架
+    _CreateFramework(x, y, z) {
+        const frameworkGeometry = new THREE.BoxGeometry(this.frameworkWidth, this.frameworkHeight, this.frameworkLength);
+        const framework = new THREE.Mesh(frameworkGeometry, this.shareMaterials.framework);
+        // const framework = new THREE.Mesh(this.shareGeometies.framework, this.shareMaterials.framework);
+        framework.position.set(x, y, z);
+        framework.castShadow = true;
+        return framework;
+    }
+
+    // // 创建护栏
+    // _createGuardrail(x, y, z) {
+    //     const guardrailkGeometry = new THREE.BoxGeometry(this.guardrailWidth, this.guardrailHeight, this.guardrailLength);
+    //     const guardrail = new THREE.Mesh(guardrailkGeometry, this.shareMaterials.guardrail);
+    //     // const guardrail = new THREE.Mesh(this.shareGeometies.guardrail, this.shareMaterials.guardrail);
+    //     guardrail.position.set(x, y, z);
+    //     guardrail.castShadow = true;
+    //     return guardrail;
+    // }
+
+    // 创建护栏（支持分段）
+    _createGuardrail(x, zStart, zEnd, y) {
+        const length = Math.abs(zEnd - zStart);
+        if (length <= 0) return null;
+
+        const guardrailGeometry = new THREE.BoxGeometry(this.guardrailWidth, this.guardrailHeight, length);
+        const guardrail = new THREE.Mesh(guardrailGeometry, this.shareMaterials.guardrail);
+        guardrail.position.set(x, y, (zStart + zEnd) / 2); // 放在中间
+        guardrail.castShadow = true;
+
+        // 👇 添加 userData，记录它覆盖的 Z 区间，方便后续控制
+        guardrail.userData = {
+            zStart: Math.min(zStart, zEnd),
+            zEnd: Math.max(zStart, zEnd),
+            side: x > 0 ? 'right' : 'left', // 标记左右
+            visible: true
+        };
+
+        return guardrail;
+    }
+
+    // 创建滚筒
+    _createDrum(x, y, z) {
+        const drumGeometry = new THREE.CylinderGeometry(this.drumRadius, this.drumRadius, this.drumLength);
+        const drum = new THREE.Mesh(drumGeometry, this.shareMaterials.drum);
+        // const drum = new THREE.Mesh(this.shareGeometies.drum, this.shareMaterials.drum);
+        drum.rotation.z = Math.PI / 2;
+        drum.position.set(x, y, z);
+        drum.castShadow = true;
+        return drum;
+    }
+
+    // 创建水平横梁
+    _createCrossbeam(x, y, z) {
+        const crossbeamGeometry = new THREE.BoxGeometry(this.crossbeamLength, this.crossbeamHeight, this.crossbeamWidth);
+        const crossbeam = new THREE.Mesh(crossbeamGeometry, this.shareMaterials.crossbeam);
+        // const crossbeam = new THREE.Mesh(this.shareGeometies.crossbeam, this.shareMaterials.crossbeam);
+        crossbeam.position.set(x, y, z);
+        crossbeam.castShadow = true;
+        return crossbeam;
+    }
+
+    // 创建垂直支架
+    _createBracket(x, y, z) {
+        const bracketGeometry = new THREE.BoxGeometry(this.bracketWidth, this.bracketheight, this.bracketlength);
+        const bracket = new THREE.Mesh(bracketGeometry, this.shareMaterials.bracket);
+        // const bracket = new THREE.Mesh(this.shareGeometies.bracket, this.shareMaterials.bracket);
+        bracket.position.set(x, y, z);
+        bracket.castShadow = true;
+
+        // 👇 添加 userData，仅记录位置信息
+        bracket.userData = {
+            position: { x, y, z },
+            visible: true
+        };
+
+        return bracket;
+    }
+
+    // 根据转速更新滚筒的旋转
+    _updateDrumRotation() {
+        this.parts.drums.children.forEach(drum => {
+            drum.rotation.x += this.drumSpeed;
+        });
+    }
+
+    updateParameters(params) {
+        // 1. 更新根属性（根据你的 JSON 结构）
+        if (params.conveyorLength !== undefined) {
+            this.conveyorLength = params.conveyorLength;
+            this.frameworkLength = this.conveyorLength;
+            this.guardrailLength = this.conveyorLength - 0.2;
+        }
+        if (params.conveyorWidth !== undefined) {
+            this.conveyorWidth = params.conveyorWidth;
+            this.drumLength = this.conveyorWidth;
+            this.crossbeamLength = this.conveyorWidth;
+        }
+        if (params.conveyorHeight !== undefined) {
+            this.conveyorHeight = params.conveyorHeight;
+            this.bracketheight = this.conveyorHeight;
+        }
+        if (params.conveyorRadius !== undefined) this.conveyorRadius = params.conveyorRadius;
+        if (params.durmRadius !== undefined) this.durmRadius = params.durmRadius;
+        if (params.drumSpeed !== undefined) this.drumSpeed = params.drumSpeed;
+        if (params.conveyorAngle !== undefined) this.conveyorAngle = params.conveyorAngle;
+        if (params.isShowBrackets !== undefined) this.isShowBrackets = params.isShowBrackets;
+
+        // 触发结构重建
+        this._updateAllStructure();
+
+        // 更新预存值，避免重复更新
+
+        this.preConveyorLength = this.conveyorLength;// 用于检测输送线长度变化
+        this.preConveyorWidth = this.conveyorWidth;// 用于检测输送线宽度变化
+        this.preConveyorHeight = this.conveyorHeight;// 用于检测输送线高度变化
+        this.preDrumRadius = this.drumRadius;// 用于检测滚筒半径变化
+        this.preDrumSpeed = this.drumSpeed;// 用于检测滚筒转速变化
+        this.preConveyorAngle = this.conveyorAngle;// 用于检测输送线在Y轴角度的变化
+    }
+
+    // 调整输送线角度的方法
+    setRotation(angle) {
+        this.group.rotation.y = Math.PI * (angle / 180); // 设置旋转角度
+    }
+
+    // 全结构更新方法
+    _updateAllStructure() {
+        // 移除所有旧组件
+        this._removeAllComponents();
+
+        // 重新初始化结构
+        this._initStructure();
+    }
+
+    // 移除全部组件
+    _removeAllComponents() {
+        this.group.remove(this.parts.frameworks);// 框架
+        this.group.remove(this.parts.guardrails);// 护栏
+        this.group.remove(this.parts.drums);// 滚筒
+        this.group.remove(this.parts.crossbeams);// 水平横梁
+        this.group.remove(this.parts.brackets);// 垂直支架
+        this._disposeGroup(this.group);
+    }
+
+    // 安全释放组资源
+    _disposeGroup(group) {
+        group.traverse(child => {
+            if (child.isMesh) {
+                child.geometry.dispose();
+                child.material.dispose();
+            }
+        });
+    }
+
+    // 删除输送线对应线体段
+    _removeGuardrailSection(zStart, zEnd, side = 'both') {
+        const minZ = Math.min(zStart, zEnd);
+        const maxZ = Math.max(zStart, zEnd);
+
+        const affectedSegments = [];// 记录本次被隐藏的段
+
+        this.parts.guardrails.children.forEach(segment => {
+            if (!segment.userData) return;
+
+            // 检查是否在目标区间内
+            const segStart = segment.userData.zStart;
+            const segEnd = segment.userData.zEnd;
+
+            const isOverlap = !(segEnd <= minZ || segStart >= maxZ);
+            const matchSide = side === 'both' || segment.userData.side === side;
+
+            if (isOverlap && matchSide && segment.visible) {
+                segment.visible = false; // 隐藏，不删除（方便恢复）
+                affectedSegments.push(segment);// 记录此次删除
+                // 或者你也可以 this.parts.guardrails.remove(segment); + dispose()
+            }
+        });
+
+        // 如果本次有隐藏任何段，就保存到历史记录
+        if (affectedSegments.length > 0) {
+            this.guardrailRemovalHistory.push({
+                segments: affectedSegments,
+                range: { start: zStart, end: zEnd, side },
+                timestamp: Date.now()
+            })
+        }
+    }
+
+    // 将世界坐标点转换为沿输送线方向的局部 Z 坐标
+    getLocalZFromWorld(worldPoint) {
+        // 创建一个临时向量（可复用）
+        const localPoint = new THREE.Vector3();
+        // 创建一个临时矩阵（推荐复用，避免每帧 new）
+        const inverseMatrix = new THREE.Matrix4();
+
+        // 计算 group 的世界矩阵的逆矩阵
+        inverseMatrix.copy(this.group.matrixWorld).invert();
+
+        // 将世界坐标转换为局部坐标
+        localPoint.copy(worldPoint).applyMatrix4(inverseMatrix);
+
+        return localPoint.z;
+    }
+
+    // 撤销删除输送线对应线体段的操作
+    undoLastGuardrailRemoval() {
+        if (this.guardrailRemovalHistory.length === 0) {
+            return false;
+        }
+
+        // 取出最后一次操作（栈顶）
+        const lastOperation = this.guardrailRemovalHistory.pop();
+
+        // 恢复所有被隐藏的段
+        lastOperation.segments.forEach(segment => {
+            segment.visible = true;
+        });
+
+        return true;
+    }
+
+    // 获取当前被隐藏的护栏段信息（用于复制/保存状态）
+    getHiddenGuardrailRanges() {
+        const hiddenRanges = [];
+
+        this.parts.guardrails.children.forEach(segment => {
+            if (!segment.userData || segment.visible) return; // 只收集被隐藏的
+
+            hiddenRanges.push({
+                zStart: segment.userData.zStart,
+                zEnd: segment.userData.zEnd,
+                side: segment.userData.side
+            });
+        });
+
+        return hiddenRanges;
+    }
+
+    // 隐藏所有垂直支架
+    _hideAllBrackets(value) {
+        this.parts.brackets.children.forEach(bracket => {
+            bracket.visible = value; // 隐藏，不删除（方便恢复）
+        });
+        this.parts.crossbeams.children.forEach(crossbeam => {
+            crossbeam.visible = value; // 隐藏，不删除（方便恢复）
+        });
+        this.group.userData.isShowBrackets = value;
+    }
+}
