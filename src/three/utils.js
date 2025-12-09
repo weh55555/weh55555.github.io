@@ -594,6 +594,7 @@ export default class Utils {
           if (element.parameters.isShowBrackets !== undefined) {
             rollerConveyor._hideAllBrackets(element.parameters.isShowBrackets); 
           }
+          console.log(rollerConveyor);
           break;
         case "curvedRollerConveyor":
           const curvedRollerConveyor = new CurvedRollerConveyor(scene, businessConfig);

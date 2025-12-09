@@ -23,15 +23,14 @@ export default class TurnoverBox {
         // 预定义共享材质
         this.shareMaterials = {
             turnoverBox: new THREE.MeshStandardMaterial({
-                color: 0x919c9e,        // 保持灰色
-                roughness: 0.7,         // 粗糙度：塑料通常 0.6~0.9（越粗糙，越不反光）
-                metalness: 0.0,         // 金属度：塑料 = 0，金属 = 1
-                // 可选：让高光更柔和
-                envMapIntensity: 0.1,   // 环境贴图强度（降低反光）
+                color: 0x023b80,        // 保持灰色
+                roughness: 0.3,         // 塑料通常有一定光滑度
+                metalness: 0.05,        // 轻微金属感，增加塑料质感
+                emissive: 0x050505,     // 轻微自发光，模拟塑料的光泽
+                side: THREE.DoubleSide, // 双面渲染
             }),
         }
         this.turnoverBoxColor = this.shareMaterials.turnoverBox.color.getHex();// 周转箱颜色
-
 
         this.preBoxHeight = this.boxHeight;// 用于检测周转箱高度变化
         this.preBoxLength = this.boxLength;// 用于检测周转箱长度变化

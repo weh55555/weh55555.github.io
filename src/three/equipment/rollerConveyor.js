@@ -51,29 +51,7 @@ export default class rollerConveyor extends BaseEquipment {
         this.liftTransferNum = 4;// 顶升移栽数量
         this.liftTransferSequence = 0;// 左侧顶升移栽序列
 
-        this.preConveyorLength = this.conveyorLength;// 用于检测输送线长度变化
-        this.preConveyorWidth = this.conveyorWidth;// 用于检测输送线宽度变化
-        this.preConveyorHeight = this.conveyorHeight;// 用于检测输送线高度变化
-        this.preDrumRadius = this.drumRadius;// 用于检测滚筒半径变化
-        this.preDrumSpeed = this.drumSpeed;// 用于检测滚筒转速变化
-        this.preConveyorAngle = this.conveyorAngle;// 用于检测输送线在Y轴角度的变化
-        this.preLiftTransferNum = this.liftTransferNum;// 用于检测顶升移栽数量的变化
-        this.preLiftTransferSequence = this.liftTransferSequence;// 用于检测顶升移栽序列的变化
-        this.preLiftTransferFlag = this.liftTransferFlag;// 用于检测顶升移栽功能变化
-        this.guardrailRemovalHistory = []; // 记录每次删除操作的段
-        this.isShowBrackets = true;
-        this.liftTransferFlag = false; // 是否启用输送线顶升移栽功能
-
-        // 预定义共享几何体
-        // this.shareGeometies = {
-        //     framework : new THREE.BoxGeometry(this.frameworkWidth, this.frameworkHeight, this.frameworkLength),// 框架
-        //     guardrail : new THREE.BoxGeometry(this.guardrailWidth, this.guardrailHeight, this.guardrailLength),// 护栏
-        //     drum : new THREE.CylinderGeometry(this.drumRadius, this.drumRadius, this.drumLength),// 滚筒
-        //     crossbeam : new THREE.BoxGeometry(this.crossbeamLength, this.crossbeamHeight, this.crossbeamWidth),// 水平横梁
-        //     bracket : new THREE.BoxGeometry(this.bracketWidth, this.bracketheight, this.bracketlength),// 垂直支架
-        // }
-
-        // 预定义共享材质
+                // 预定义共享材质
         this.shareMaterials = {
             // 框架
             framework: new THREE.MeshPhongMaterial({
@@ -96,16 +74,42 @@ export default class rollerConveyor extends BaseEquipment {
             bracket: new THREE.MeshPhongMaterial({
                 color: 0x808080,
             }),
+            // 顶升移栽
             liftTransfer: new THREE.MeshPhongMaterial({
                 // color: 0xcfd1da,
                 color: 0xf1f3f3,
                 side: THREE.DoubleSide // 渲染双面
             }),
+            // 顶设移栽皮带
             belt: new THREE.MeshPhongMaterial({
                 color: 0x78787a,
                 side: THREE.DoubleSide // 渲染双面
             })
         }
+
+        this.guardrailColor = this.shareMaterials.guardrail.color.getHex();// 周转箱颜色
+
+        this.preConveyorLength = this.conveyorLength;// 用于检测输送线长度变化
+        this.preConveyorWidth = this.conveyorWidth;// 用于检测输送线宽度变化
+        this.preConveyorHeight = this.conveyorHeight;// 用于检测输送线高度变化
+        this.preDrumRadius = this.drumRadius;// 用于检测滚筒半径变化
+        this.preDrumSpeed = this.drumSpeed;// 用于检测滚筒转速变化
+        this.preConveyorAngle = this.conveyorAngle;// 用于检测输送线在Y轴角度的变化
+        this.preLiftTransferNum = this.liftTransferNum;// 用于检测顶升移栽数量的变化
+        this.preLiftTransferSequence = this.liftTransferSequence;// 用于检测顶升移栽序列的变化
+        this.preLiftTransferFlag = this.liftTransferFlag;// 用于检测顶升移栽功能变化
+        this.guardrailRemovalHistory = []; // 记录每次删除操作的段
+        this.isShowBrackets = true;
+        this.liftTransferFlag = false; // 是否启用输送线顶升移栽功能
+
+        // 预定义共享几何体
+        // this.shareGeometies = {
+        //     framework : new THREE.BoxGeometry(this.frameworkWidth, this.frameworkHeight, this.frameworkLength),// 框架
+        //     guardrail : new THREE.BoxGeometry(this.guardrailWidth, this.guardrailHeight, this.guardrailLength),// 护栏
+        //     drum : new THREE.CylinderGeometry(this.drumRadius, this.drumRadius, this.drumLength),// 滚筒
+        //     crossbeam : new THREE.BoxGeometry(this.crossbeamLength, this.crossbeamHeight, this.crossbeamWidth),// 水平横梁
+        //     bracket : new THREE.BoxGeometry(this.bracketWidth, this.bracketheight, this.bracketlength),// 垂直支架
+        // }
 
         this._initStructure();
     }
@@ -232,6 +236,7 @@ export default class rollerConveyor extends BaseEquipment {
         this.group.userData.liftTransferFlag = this.liftTransferFlag;
         this.group.userData.liftTransferNum = this.liftTransferNum;
         this.group.userData.liftTransferSequence = this.liftTransferSequence;
+        this.group.userData.guardrailColor = this.guardrailColor;
         this.group.name = "rollerConveyor";
 
         this.scene.add(this.group);
@@ -286,6 +291,12 @@ export default class rollerConveyor extends BaseEquipment {
             this.preLiftTransferNum = this.liftTransferNum;
             this.preLiftTransferSequence = this.liftTransferSequence;
             this.preLiftTransferFlag = this.liftTransferFlag;
+        }
+        // 检测护栏颜色的变化
+        if (this.guardrailColor !== this.preGuardrailColor) {
+            this.shareMaterials.guardrail.color.set(this.guardrailColor);
+            this._updateAllStructure();
+            this.preGuardrailColor = this.guardrailColor;
         }
     }
 
@@ -459,6 +470,10 @@ export default class rollerConveyor extends BaseEquipment {
         if (params.liftTransferFlag !== undefined) this.liftTransferFlag = params.liftTransferFlag;
         if (params.liftTransferNum !== undefined) this.liftTransferNum = params.liftTransferNum;
         if (params.liftTransferSequence !== undefined) this.liftTransferSequence = params.liftTransferSequence;
+        if (params.guardrailColor !== undefined){
+            this.guardrailColor = params.guardrailColor;
+            this.shareMaterials.guardrail.color.set(params.guardrailColor);
+        } 
 
         // 触发结构重建
         this._updateAllStructure();
@@ -473,6 +488,7 @@ export default class rollerConveyor extends BaseEquipment {
         this.preLiftTransferFlag = this.liftTransferFlag;// 用于检测顶升移栽是否开启
         this.preLiftTransferNum = this.liftTransferNum;// 用于检测顶升移栽数量变化
         this.preLiftTransferSequence = this.liftTransferSequence;// 用于检测顶升移栽序列变化
+        this.preGuardrailColor = this.guardrailColor;// 用于检测护栏颜色变化
     }
 
     // 调整输送线角度的方法

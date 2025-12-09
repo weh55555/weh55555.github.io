@@ -336,6 +336,11 @@
                                     <el-slider v-model="rollerConveyor.drumRadius" :min="0.2" :max="0.5" :step="0.02"
                                         show-input size="small" @input="changeRollerConveyorDrumRadius" />
                                 </div>
+                                <span class="demonstration">护栏颜色</span>
+                                <div>
+                                    <el-color-picker v-model="rollerConveyor.guardrailColor" :predefine="predefineColors"
+                                        color-format="hex" @change="changeRollerConveyorGuardrailColor" />
+                                </div>
                                 <div>
                                     <span class="demonstration">输送线护栏</span>
                                     <el-button type="primary" text size="small"
@@ -402,6 +407,11 @@
                                     <el-slider v-model="curvedRollerConveyor.drumRadius" :min="0.2" :max="0.5"
                                         :step="0.02" show-input size="small"
                                         @input="changeCurvedRollerConveyorDrumRadius" />
+                                </div>
+                                <span class="demonstration">护栏颜色</span>
+                                <div>
+                                    <el-color-picker v-model="curvedRollerConveyor.guardrailColor" :predefine="predefineColors"
+                                        color-format="hex" @change="changeCurvedRollerConveyorGuardrailColor" />
                                 </div>
                             </div>
                             <div class="equipment" v-show="visible.roboticArm">
@@ -677,6 +687,7 @@ const singleDeepShelf = reactive({
     singleDeepShelfAngle: 0,// 单深位库位角度
 });
 const rollerConveyor = reactive({
+    guardrailColor: '#6cbd97',// 护栏颜色
     length: 16,
     width: 4,
     height: 4,
@@ -694,6 +705,7 @@ const curvedRollerConveyor = reactive({
     height: 4,
     drumRadius: 0.4,
     angle: 0,
+    conveyorAngle: 0,
 });
 const roboticArm = reactive({
     baseHeight: 2.1,
@@ -754,7 +766,8 @@ const EQUIPMENT_SERIALIZERS = {
         paramKeys: [
             'conveyorLength', 'conveyorWidth', 'conveyorHeight',
             'drumRadius', 'drumSpeed', 'conveyorAngle', 'isShowBrackets',
-            'liftTransferFlag', 'liftTransferNum', 'liftTransferSequence'
+            'liftTransferFlag', 'liftTransferNum', 'liftTransferSequence',
+            'guardrailColor'
         ],
         // 特殊处理：附加隐藏护栏范围
         extraData: (child) => ({
@@ -764,7 +777,8 @@ const EQUIPMENT_SERIALIZERS = {
     curvedRollerConveyor: {
         paramKeys: [
             'conveyorLength', 'conveyorWidth', 'conveyorHeight',
-            'drumRadius', 'drumSpeed', 'curveRadius', 'angle', 'conveyorAngle'
+            'drumRadius', 'drumSpeed', 'curveRadius', 'angle', 'conveyorAngle',
+            'guardrailColor'
         ]
     },
     liftingStacker: {
@@ -2194,6 +2208,16 @@ function changeRollerConveyorDrumRadius() {
         console.warn('Current equipment is not a RollerConveyor.');
     }
 }
+// 修改输送线护栏颜色
+function changeRollerConveyorGuardrailColor() {
+        if (currentEquipment instanceof RollerConveyor) {
+        currentEquipment.guardrailColor = rollerConveyor.guardrailColor; // 更新护栏颜色
+        currentEquipment.update(); // 调用 update 方法
+        console.log(currentEquipment);
+    } else {
+        console.warn('Current equipment is not a RollerConveyor.');
+    }
+}
 // 显示/隐藏输送线护栏
 function showBrackets() {
     if (currentEquipment instanceof RollerConveyor) {
@@ -2291,7 +2315,15 @@ function changeCurvedRollerConveyorDrumRadius() {
         console.warn('Current equipment is not a CurvedRollerConveyor.');
     }
 }
-
+// 修改护栏颜色
+function changeCurvedRollerConveyorGuardrailColor() {
+    if (currentEquipment instanceof CurvedRollerConveyor) {
+        currentEquipment.guardrailColor = curvedRollerConveyor.guardrailColor; // 更新护栏颜色
+        currentEquipment.update(); // 调用 update 方法
+    } else {
+        console.warn('Current equipment is not a CurvedRollerConveyor.');
+    }
+}
 
 /*** 滚筒输送线（带拐弯） ***/
 

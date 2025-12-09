@@ -49,16 +49,7 @@ export default class curvedRollerConveyor extends BaseEquipment {
         this.crossbeamWidth = this.frameworkHeight / 2 + this.guardInterval;// 水平横梁宽度
         this.crossbeamHeight = this.bracketWidth;// 水平横梁高度
 
-        this.preConveyorLength = this.conveyorLength;// 用于检测输送线长度变化
-        this.preConveyorWidth = this.conveyorWidth;// 用于检测输送线宽度变化
-        this.preConveyorHeight = this.conveyorHeight;// 用于检测输送线高度变化
-        this.preDrumRadius = this.drumRadius;// 用于检测滚筒半径变化
-        this.preDrumSpeed = this.drumSpeed;// 用于检测滚筒转速变化
-        this.preCurveRadius = this.curveRadius;// 用于检测转弯半径变化
-        this.preAngle = this.angle;// 用于检测转弯角度(度)变化
-        this.preconveyorAngle = this.conveyorAngle;// 用于检测输送线在Y轴角度的变化
-
-        // 预定义共享材质
+                // 预定义共享材质
         this.shareMaterials = {
             // 框架
             framework: new THREE.MeshPhongMaterial({
@@ -88,6 +79,17 @@ export default class curvedRollerConveyor extends BaseEquipment {
                 side: THREE.DoubleSide
             })
         }
+
+        this.guardrailColor = this.shareMaterials.guardrail.color.getHex();// 周转箱颜色
+
+        this.preConveyorLength = this.conveyorLength;// 用于检测输送线长度变化
+        this.preConveyorWidth = this.conveyorWidth;// 用于检测输送线宽度变化
+        this.preConveyorHeight = this.conveyorHeight;// 用于检测输送线高度变化
+        this.preDrumRadius = this.drumRadius;// 用于检测滚筒半径变化
+        this.preDrumSpeed = this.drumSpeed;// 用于检测滚筒转速变化
+        this.preCurveRadius = this.curveRadius;// 用于检测转弯半径变化
+        this.preAngle = this.angle;// 用于检测转弯角度(度)变化
+        this.preconveyorAngle = this.conveyorAngle;// 用于检测输送线在Y轴角度的变化
 
         this._initStructure();
     }
@@ -188,6 +190,8 @@ export default class curvedRollerConveyor extends BaseEquipment {
         this.group.userData.curveRadius = this.curveRadius;
         this.group.userData.angle = this.angle;
         this.group.userData.conveyorAngle = this.conveyorAngle;
+        this.group.userData.guardrailColor = this.guardrailColor;
+
         this.group.name = "curvedRollerConveyor";
 
         this.scene.add(this.group);
@@ -215,6 +219,10 @@ export default class curvedRollerConveyor extends BaseEquipment {
             this.curveAngle = Math.PI * (this.angle / 180);
         }
         if (params.conveyorAngle !== undefined) this.conveyorAngle = params.conveyorAngle;
+        if (params.guardrailColor !== undefined){
+            this.guardrailColor = params.guardrailColor;
+            this.shareMaterials.guardrail.color.set(params.guardrailColor);
+        } 
 
         // 触发结构重建
         this._updateAllStructure();
@@ -228,6 +236,8 @@ export default class curvedRollerConveyor extends BaseEquipment {
         this.preCurveRadius = this.curveRadius;// 用于检测转弯半径变化
         this.preAngle = this.angle;// 用于检测转弯角度(度)变化
         this.preconveyorAngle = this.conveyorAngle;// 用于检测输送线在Y轴角度的变化
+        this.preGuardrailColor = this.guardrailColor;// 用于检测护栏颜色变化
+
     }
 
     // 在线修改方法
@@ -272,6 +282,12 @@ export default class curvedRollerConveyor extends BaseEquipment {
         if (this.drumSpeed !== this.preDrumSpeed) {
             this._updateDrumRotation(); // 更新滚筒旋转
             this.preDrumSpeed = this.drumSpeed;
+        }
+        // 检测护栏颜色的变化
+        if (this.guardrailColor !== this.preGuardrailColor) {
+            this.shareMaterials.guardrail.color.set(this.guardrailColor);
+            this._updateAllStructure();
+            this.preGuardrailColor = this.guardrailColor;
         }
     }
 
