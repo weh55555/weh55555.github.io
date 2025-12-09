@@ -494,6 +494,14 @@ export default class SceneGUI {
       .name('滚筒转速')
       .onChange(v => rollerConveyor.update());
 
+    machineFolder.add(rollerConveyor, 'liftTransferNum', 2, 5, 1)
+      .name('移栽数量')
+      .onChange(v => rollerConveyor.update());
+
+    machineFolder.add(rollerConveyor, 'liftTransferSequence', 0, 20, 1)
+      .name('移栽序列')
+      .onChange(v => rollerConveyor.update());
+
     // machineFolder.addColor(rollerConveyor.colors, 'drum')
     //   .name('滚筒颜色')
     //   .onChange(() => rollerConveyor.updateMaterial());

@@ -195,9 +195,14 @@
                                     <el-slider v-model="pallet.width" :min="1" :max="20" :step="0.5" show-input
                                         size="small" @input="changePalletWidth" />
                                 </div>
+                                <span class="demonstration">托盘高度</span>
+                                <div>
+                                    <el-slider v-model="pallet.height" :min="1" :max="2" :step="0.1" show-input
+                                        size="small" @input="changePalletHeight" />
+                                </div>
                                 <span class="demonstration">托盘角度</span>
                                 <div>
-                                    <el-slider v-model="pallet.angle" :min="0" :max="360" :step="90" show-input
+                                    <el-slider v-model="pallet.angle" :min="0" :max="360" :step="1" show-input
                                         size="small" @input="changePalletAngle" />
                                 </div>
                                 <span class="demonstration">托盘材质</span>
@@ -288,6 +293,24 @@
                                 <div>
                                     <h2>滚筒输送线</h2>
                                 </div>
+                                <div>
+                                    <span class="demonstration">显示输送线支架</span>
+                                    <el-switch v-model="rollerConveyor.brackets" @change="showBrackets" />
+                                </div>
+                                <div>
+                                    <span class="demonstration">显示输送线顶升移栽</span>
+                                    <el-switch v-model="rollerConveyor.liftTransferFlag" @change="showLiftTransfer" />
+                                </div>
+                                <span class="demonstration" v-show="rollerConveyor.liftTransferFlag">顶升移栽数量</span>
+                                <div v-show="rollerConveyor.liftTransferFlag">
+                                    <el-slider v-model="rollerConveyor.liftTransferNum" :min="2" :max="5" :step="1" show-input
+                                        size="small" @input="changeRollerConveyorLiftTransferNum" />
+                                </div>
+                                <span class="demonstration" v-show="rollerConveyor.liftTransferFlag" >顶升移栽位置</span>
+                                <div v-show="rollerConveyor.liftTransferFlag">
+                                    <el-slider v-model="rollerConveyor.liftTransferSequence" :min="0" :max="20" :step="1" show-input
+                                        size="small" @input="changeRollerConveyorLiftTransferSequence" />
+                                </div>
                                 <span class="demonstration">输送线长度</span>
                                 <div>
                                     <el-slider v-model="rollerConveyor.length" :min="4" :max="24" :step="1" show-input
@@ -345,10 +368,6 @@
                                         <el-button type="primary" text size="small"
                                             @click="changeGuardrailProperty">确定修改</el-button>
                                     </div>
-                                </div>
-                                <div>
-                                    <span class="demonstration">显示输送线支架</span>
-                                    <el-switch v-model="rollerConveyor.brackets" @change="showBrackets" />
                                 </div>
                             </div>
                             <div class="equipment" v-show="visible.curvedRollerConveyor">
@@ -632,6 +651,7 @@ const turnoverBox = reactive({
 const pallet = reactive({
     width: 15,// 托盘宽度
     length: 15,// 托盘长度
+    height: 1.5,// 托盘高度
     angle: 0,// 托盘角度
     material: '木托盘',// 托盘材质
     options: [
@@ -662,7 +682,10 @@ const rollerConveyor = reactive({
     height: 4,
     drumRadius: 0.4,
     angle: 0,
+    liftTransferNum: 4,
+    liftTransferSequence: 0,
     brackets: true,
+    liftTransferFlag: false,
 });
 const curvedRollerConveyor = reactive({
     curveRadius: 16,
@@ -730,7 +753,8 @@ const EQUIPMENT_SERIALIZERS = {
     rollerConveyor: {
         paramKeys: [
             'conveyorLength', 'conveyorWidth', 'conveyorHeight',
-            'drumRadius', 'drumSpeed', 'conveyorAngle', 'isShowBrackets'
+            'drumRadius', 'drumSpeed', 'conveyorAngle', 'isShowBrackets',
+            'liftTransferFlag', 'liftTransferNum', 'liftTransferSequence'
         ],
         // 特殊处理：附加隐藏护栏范围
         extraData: (child) => ({
@@ -1014,7 +1038,7 @@ const onClick = (event) => {
     }
 };
 
-// 高光效果显示
+// 高光效果显示,并显示对应面板并同步设备属性值
 function selectEquipment(group) {
     // 清除之前的选中状态
     clearSelection();
@@ -1072,9 +1096,10 @@ function selectEquipment(group) {
         case 'pallet':
             // 同步托盘的属性值
             if (currentEquipment instanceof Pallet) {
-                pallet.width = currentEquipment.bottomPlateWidth;
-                pallet.height = currentEquipment.plateHeight;
-                pallet.length = currentEquipment.bottomPlateLength;
+                pallet.width = currentEquipment.palletWidth;
+                pallet.height = currentEquipment.palletHeight;
+                pallet.length = currentEquipment.palletLength;
+                pallet.angle = currentEquipment.palletAngle;
             }
             visible.pallet = true;
             break;
@@ -1106,6 +1131,9 @@ function selectEquipment(group) {
         case 'rollerConveyor':
             // 同步滚筒输送线的属性值
             if (currentEquipment instanceof RollerConveyor) {
+                rollerConveyor.liftTransferFlag = currentEquipment.liftTransferFlag;
+                rollerConveyor.liftTransferNum = currentEquipment.liftTransferNum;
+                rollerConveyor.liftTransferSequence = currentEquipment.liftTransferSequence;
                 rollerConveyor.length = currentEquipment.conveyorLength;
                 rollerConveyor.width = currentEquipment.conveyorWidth;
                 rollerConveyor.height = currentEquipment.conveyorHeight;
@@ -1897,7 +1925,7 @@ function changeTurnoverBoxColor() {
 // 修改托盘长度
 function changePalletLength() {
     if (currentEquipment instanceof Pallet) {
-        currentEquipment.bottomPlateLength = pallet.length; // 更新长度
+        currentEquipment.palletLength = pallet.length; // 更新长度
         currentEquipment.update(); // 调用 update 方法
     }
 }
@@ -1905,7 +1933,7 @@ function changePalletLength() {
 // 修改托盘宽度
 function changePalletWidth() {
     if (currentEquipment instanceof Pallet) {
-        currentEquipment.bottomPlateWidth = pallet.width; // 更新宽度
+        currentEquipment.palletWidth = pallet.width; // 更新宽度
         currentEquipment.update(); // 调用 update 方法
     }
 }
@@ -2166,10 +2194,37 @@ function changeRollerConveyorDrumRadius() {
         console.warn('Current equipment is not a RollerConveyor.');
     }
 }
-
+// 显示/隐藏输送线护栏
 function showBrackets() {
     if (currentEquipment instanceof RollerConveyor) {
         currentEquipment._hideAllBrackets(rollerConveyor.brackets); // 调用 update 方法
+    } else {
+        console.warn('Current equipment is not a RollerConveyor.');
+    }
+}
+// 显示/隐藏输送线顶升移栽
+function showLiftTransfer() {
+    if (currentEquipment instanceof RollerConveyor) {
+        currentEquipment.liftTransferFlag = rollerConveyor.liftTransferFlag; // 调用 update 方法
+        currentEquipment.update(); // 调用 update 方法
+    } else {
+        console.warn('Current equipment is not a RollerConveyor.');
+    }
+}
+// 修改顶升移栽数量
+function changeRollerConveyorLiftTransferNum() {
+    if (currentEquipment instanceof RollerConveyor) {
+        currentEquipment.liftTransferNum = rollerConveyor.liftTransferNum; // 更新顶升移栽数量
+        currentEquipment.update(); // 调用 update 方法
+    } else {
+        console.warn('Current equipment is not a RollerConveyor.');
+    }
+}
+// 修改顶升移栽位置
+function changeRollerConveyorLiftTransferSequence() {
+    if (currentEquipment instanceof RollerConveyor) {
+        currentEquipment.liftTransferSequence = rollerConveyor.liftTransferSequence; // 更新顶升移栽位置
+        currentEquipment.update(); // 调用 update 方法
     } else {
         console.warn('Current equipment is not a RollerConveyor.');
     }

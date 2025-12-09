@@ -45,14 +45,24 @@ export default class rollerConveyor extends BaseEquipment {
         this.crossbeamWidth = this.bracketWidth;// 水平横梁宽度
         this.crossbeamHeight = this.bracketWidth;// 水平横梁高度
 
+        this.liftTransferWidth = this.conveyorWidth - 0.1;// 顶升移栽宽度
+        this.liftTransferHeight = this.frameworkHeight - 0.4;// 顶升移栽高度
+        this.liftTransferLength = this.drumInterval;// 顶升移栽长度
+        this.liftTransferNum = 4;// 顶升移栽数量
+        this.liftTransferSequence = 0;// 左侧顶升移栽序列
+
         this.preConveyorLength = this.conveyorLength;// 用于检测输送线长度变化
         this.preConveyorWidth = this.conveyorWidth;// 用于检测输送线宽度变化
         this.preConveyorHeight = this.conveyorHeight;// 用于检测输送线高度变化
         this.preDrumRadius = this.drumRadius;// 用于检测滚筒半径变化
         this.preDrumSpeed = this.drumSpeed;// 用于检测滚筒转速变化
         this.preConveyorAngle = this.conveyorAngle;// 用于检测输送线在Y轴角度的变化
+        this.preLiftTransferNum = this.liftTransferNum;// 用于检测顶升移栽数量的变化
+        this.preLiftTransferSequence = this.liftTransferSequence;// 用于检测顶升移栽序列的变化
+        this.preLiftTransferFlag = this.liftTransferFlag;// 用于检测顶升移栽功能变化
         this.guardrailRemovalHistory = []; // 记录每次删除操作的段
         this.isShowBrackets = true;
+        this.liftTransferFlag = false; // 是否启用输送线顶升移栽功能
 
         // 预定义共享几何体
         // this.shareGeometies = {
@@ -85,6 +95,15 @@ export default class rollerConveyor extends BaseEquipment {
             // 垂直支架
             bracket: new THREE.MeshPhongMaterial({
                 color: 0x808080,
+            }),
+            liftTransfer: new THREE.MeshPhongMaterial({
+                // color: 0xcfd1da,
+                color: 0xf1f3f3,
+                side: THREE.DoubleSide // 渲染双面
+            }),
+            belt: new THREE.MeshPhongMaterial({
+                color: 0x78787a,
+                side: THREE.DoubleSide // 渲染双面
             })
         }
 
@@ -151,6 +170,44 @@ export default class rollerConveyor extends BaseEquipment {
         const brackettailRight = this._createBracket(this.conveyorWidth / 2, this.conveyorHeight / 2, -(this.conveyorLength / 2 - this.bracketWidth));
         this.parts.brackets.add(bracketHeadLeft, bracketHeadRight, brackettailLeft, brackettailRight)
 
+        //========== 顶升移栽 ==========
+        if (this.liftTransferFlag) {
+            this.parts.liftTransfers = new THREE.Group();
+            for(let i = this.liftTransferSequence; i < this.liftTransferNum + this.liftTransferSequence; i++){
+                const liftTransfer1X = this.liftTransferWidth / 2 - 0.2;
+                const liftTransfer1Y = this.liftTransferHeight / 2 + this.conveyorHeight - 0.2;
+
+                const liftTransfer = this._createLiftTransfer(0, this.conveyorHeight - 0.2, this.conveyorLength / 2 + this.drumInterval / 2 - (this.drumRadius * 2 + this.drumInterval) * i);
+                const liftTransfer1 = this._createLiftTransfer1(liftTransfer1X, 
+                    liftTransfer1Y, 
+                    this.liftTransferLength / 4 + this.conveyorLength / 2 + this.drumInterval / 2 - (this.drumRadius * 2 + this.drumInterval) * i, 
+                    -Math.PI / 2,
+                    0);
+                const liftTransfer2 = this._createLiftTransfer1(-liftTransfer1X,
+                    liftTransfer1Y,
+                    -this.liftTransferLength / 4 + this.conveyorLength / 2 + this.drumInterval / 2 - (this.drumRadius * 2 + this.drumInterval) * i,
+                    -Math.PI / 2,
+                    Math.PI);
+                const liftTransfer3 = this._createLiftTransfer2(0,
+                    this.liftTransferHeight / 1.5 + this.conveyorHeight - 0.2,
+                    this.conveyorLength / 2 + this.drumInterval / 2 - (this.drumRadius * 2 + this.drumInterval) * i);
+                const belt1 = this._createBelt1(liftTransfer1X, 
+                    liftTransfer1Y, 
+                    -0.02 + this.liftTransferLength / 4 + this.conveyorLength / 2 + this.drumInterval / 2 - (this.drumRadius * 2 + this.drumInterval) * i, 
+                    -Math.PI / 2,
+                    0);
+                const belt2 = this._createBelt1(-liftTransfer1X,
+                    liftTransfer1Y,
+                    0.02 - this.liftTransferLength / 4 + this.conveyorLength / 2 + this.drumInterval / 2 - (this.drumRadius * 2 + this.drumInterval) * i,
+                    -Math.PI / 2,
+                    Math.PI);
+                const belt3 = this._createBelt2(0,
+                    this.liftTransferHeight / 1.5 + this.conveyorHeight - 0.2,
+                    this.conveyorLength / 2 + this.drumInterval / 2 - (this.drumRadius * 2 + this.drumInterval) * i);
+                this.parts.liftTransfers.add(liftTransfer, liftTransfer1, liftTransfer2, liftTransfer3, belt1, belt2, belt3);
+            }
+        }
+
         //========== 组 装 ==========
         this.group.add(
             this.parts.frameworks,// 框架
@@ -159,6 +216,9 @@ export default class rollerConveyor extends BaseEquipment {
             this.parts.crossbeams,// 水平横梁
             this.parts.brackets,// 垂直支架
         );
+        if (this.liftTransferFlag) {
+            this.group.add(this.parts.liftTransfers)// 顶升移栽
+        }
 
         this.group.rotation.y = Math.PI * (this.conveyorAngle / 180); // 设置旋转角度
 
@@ -169,6 +229,9 @@ export default class rollerConveyor extends BaseEquipment {
         this.group.userData.drumSpeed = this.drumSpeed;
         this.group.userData.conveyorAngle = this.conveyorAngle;
         this.group.userData.isShowBrackets = this.isShowBrackets;
+        this.group.userData.liftTransferFlag = this.liftTransferFlag;
+        this.group.userData.liftTransferNum = this.liftTransferNum;
+        this.group.userData.liftTransferSequence = this.liftTransferSequence;
         this.group.name = "rollerConveyor";
 
         this.scene.add(this.group);
@@ -188,6 +251,7 @@ export default class rollerConveyor extends BaseEquipment {
         if (this.conveyorWidth !== this.preConveyorWidth) {
             this.drumLength = this.conveyorWidth;
             this.crossbeamLength = this.conveyorWidth;
+            this.liftTransferWidth = this.conveyorWidth - 0.1;// 顶升移栽宽度
             this._updateAllStructure();
             // this._updateConveyorWidth();
             this.preConveyorWidth = this.conveyorWidth;
@@ -215,6 +279,13 @@ export default class rollerConveyor extends BaseEquipment {
         if (this.conveyorAngle !== this.preConveyorAngle) {
             this.setRotation(this.conveyorAngle);// 更新输送线在Y轴角度
             this.preConveyorAngle = this.conveyorAngle;
+        }
+        // 检测顶升移栽的变化
+        if (this.liftTransferNum !== this.preLiftTransferNum || this.liftTransferSequence !== this.preLiftTransferSequence || this.liftTransferFlag !== this.preLiftTransferFlag) {
+            this._updateAllStructure();
+            this.preLiftTransferNum = this.liftTransferNum;
+            this.preLiftTransferSequence = this.liftTransferSequence;
+            this.preLiftTransferFlag = this.liftTransferFlag;
         }
     }
 
@@ -297,6 +368,65 @@ export default class rollerConveyor extends BaseEquipment {
         return bracket;
     }
 
+    // 创建顶升移栽
+    _createLiftTransfer(x, y, z) {
+        const liftTransferGeometry = new THREE.BoxGeometry(this.liftTransferWidth, this.liftTransferHeight, this.liftTransferLength / 2);
+        const liftTransfer = new THREE.Mesh(liftTransferGeometry, this.shareMaterials.liftTransfer);
+        liftTransfer.position.set(x, y, z);
+        liftTransfer.castShadow = true;
+        return liftTransfer;
+    }
+
+    // 创建顶升移栽
+    _createLiftTransfer1(x, y, z, rotationx, rotationz) {
+        const beltPoints = [];
+        beltPoints.push(new THREE.Vector2(0, this.liftTransferLength / 2));
+        beltPoints.push(new THREE.Vector2(this.liftTransferLength, this.liftTransferLength / 2));
+        beltPoints.push(new THREE.Vector2(this.liftTransferLength, 0));
+        beltPoints.push(new THREE.Vector2(0, 0));
+        const liftTransferGeometry = new THREE.LatheGeometry(beltPoints, 32, 0, Math.PI * 0.5);
+        const liftTransfer = new THREE.Mesh(liftTransferGeometry, this.shareMaterials.liftTransfer);
+        liftTransfer.position.set(x, y, z);
+        liftTransfer.castShadow = true;
+        liftTransfer.rotation.x = rotationx;
+        liftTransfer.rotation.z = rotationz;
+        return liftTransfer;
+    }
+
+    // 创建顶升移栽
+    _createLiftTransfer2(x, y, z) {
+        const liftTransferGeometry = new THREE.BoxGeometry(this.liftTransferWidth - this.liftTransferLength * 2, this.liftTransferLength, this.liftTransferLength / 2);
+        const liftTransfer = new THREE.Mesh(liftTransferGeometry, this.shareMaterials.liftTransfer);
+        liftTransfer.position.set(x, y, z);
+        liftTransfer.castShadow = true;
+        return liftTransfer;
+    }
+
+    // 创建顶升移栽
+    _createBelt1(x, y, z, rotationx, rotationz) {
+        const beltPoints = [];
+        beltPoints.push(new THREE.Vector2(0, this.liftTransferLength / 2 - 0.04));
+        beltPoints.push(new THREE.Vector2(this.liftTransferLength, this.liftTransferLength / 2 - 0.04));
+        beltPoints.push(new THREE.Vector2(this.liftTransferLength, 0));
+        beltPoints.push(new THREE.Vector2(0, 0));
+        const liftTransferGeometry = new THREE.LatheGeometry(beltPoints, 32, 0, Math.PI * 0.5);
+        const liftTransfer = new THREE.Mesh(liftTransferGeometry, this.shareMaterials.belt);
+        liftTransfer.position.set(x, y + 0.01, z);
+        liftTransfer.castShadow = true;
+        liftTransfer.rotation.x = rotationx;
+        liftTransfer.rotation.z = rotationz;
+        return liftTransfer;
+    }
+
+    // 创建顶升移栽
+    _createBelt2(x, y, z) {
+        const liftTransferGeometry = new THREE.BoxGeometry(this.liftTransferWidth - this.liftTransferLength * 2, this.liftTransferLength, this.liftTransferLength / 2 - 0.04);
+        const liftTransfer = new THREE.Mesh(liftTransferGeometry, this.shareMaterials.belt);
+        liftTransfer.position.set(x, y + 0.01, z);
+        liftTransfer.castShadow = true;
+        return liftTransfer;
+    }
+
     // 根据转速更新滚筒的旋转
     _updateDrumRotation() {
         this.parts.drums.children.forEach(drum => {
@@ -315,6 +445,7 @@ export default class rollerConveyor extends BaseEquipment {
             this.conveyorWidth = params.conveyorWidth;
             this.drumLength = this.conveyorWidth;
             this.crossbeamLength = this.conveyorWidth;
+            this.liftTransferWidth = this.conveyorWidth - 0.1;// 顶升移栽宽度
         }
         if (params.conveyorHeight !== undefined) {
             this.conveyorHeight = params.conveyorHeight;
@@ -325,18 +456,23 @@ export default class rollerConveyor extends BaseEquipment {
         if (params.drumSpeed !== undefined) this.drumSpeed = params.drumSpeed;
         if (params.conveyorAngle !== undefined) this.conveyorAngle = params.conveyorAngle;
         if (params.isShowBrackets !== undefined) this.isShowBrackets = params.isShowBrackets;
+        if (params.liftTransferFlag !== undefined) this.liftTransferFlag = params.liftTransferFlag;
+        if (params.liftTransferNum !== undefined) this.liftTransferNum = params.liftTransferNum;
+        if (params.liftTransferSequence !== undefined) this.liftTransferSequence = params.liftTransferSequence;
 
         // 触发结构重建
         this._updateAllStructure();
 
         // 更新预存值，避免重复更新
-
         this.preConveyorLength = this.conveyorLength;// 用于检测输送线长度变化
         this.preConveyorWidth = this.conveyorWidth;// 用于检测输送线宽度变化
         this.preConveyorHeight = this.conveyorHeight;// 用于检测输送线高度变化
         this.preDrumRadius = this.drumRadius;// 用于检测滚筒半径变化
         this.preDrumSpeed = this.drumSpeed;// 用于检测滚筒转速变化
         this.preConveyorAngle = this.conveyorAngle;// 用于检测输送线在Y轴角度的变化
+        this.preLiftTransferFlag = this.liftTransferFlag;// 用于检测顶升移栽是否开启
+        this.preLiftTransferNum = this.liftTransferNum;// 用于检测顶升移栽数量变化
+        this.preLiftTransferSequence = this.liftTransferSequence;// 用于检测顶升移栽序列变化
     }
 
     // 调整输送线角度的方法
@@ -360,6 +496,7 @@ export default class rollerConveyor extends BaseEquipment {
         this.group.remove(this.parts.drums);// 滚筒
         this.group.remove(this.parts.crossbeams);// 水平横梁
         this.group.remove(this.parts.brackets);// 垂直支架
+        this.group.remove(this.parts.liftTransfers);// 顶升移栽
         this._disposeGroup(this.group);
     }
 
