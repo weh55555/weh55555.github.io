@@ -26,20 +26,13 @@ export default class Pallet {
         this.palletLength = 11;
         this.palletWidth = 11;
         this.palletHeight = 1.5;
+        this.palletAngle = 0;
 
-        this.bottomPlateLength = 15;
-        this.bottomPlateWidth = 3;
-        this.bottomPlateHeight = 0.5;
-
-        this.palletHeight = 1.5;
-
-        this.woodenPairLength = 3;
-        this.woodenPairWidth = 3;
-        this.woodenPairHeight = this.palletHeight;
-
-        this.preBottomPlateLength = this.bottomPlateLength;
-        this.preBottomPlateWidth = this.bottomPlateWidth;
+        // 预存尺寸用于更新检测
+        this.prePalletLength = this.palletLength;
+        this.prePalletWidth = this.palletWidth;
         this.prePalletHeight = this.palletHeight;
+        this.prePalletAngle = this.palletAngle;
 
         // 纹理存储
         this.textures = {
@@ -171,7 +164,6 @@ export default class Pallet {
         this.parts.bottomPlate = new THREE.Group();
         for (let i = 0; i <= 5; i++) {
             if (i % 2 != 0) {
-                console.log(i);
                 const bottomPlate = this._createBottomPlate(this.palletLength, this.palletWidth, this.palletHeight, i, material);
                 this.parts.bottomPlate.add(bottomPlate);
             }
@@ -179,11 +171,11 @@ export default class Pallet {
 
         // 木墩/支柱
         this.parts.woodenPair = new THREE.Group();
-        for (let i = 0; i < this.bottomPlateLength / this.bottomPlateWidth; i++) {
+        for (let i = 0; i < 5; i++) {
             if (i % 2 == 0) {
-                for (let j = 0; j < this.bottomPlateLength / this.bottomPlateWidth; j++) {
+                for (let j = 0; j < 5; j++) {
                     if (j % 2 == 0) {
-                        const support = this._createSupport(this.woodenPairLength * j, this.bottomPlateWidth * i, material);
+                        const support = this._createSupport(this.palletLength, this.palletWidth, this.palletHeight, i, j, material);
                         this.parts.woodenPair.add(support);
                     }
                 }
@@ -197,13 +189,16 @@ export default class Pallet {
 
         this.group.add(
             this.parts.bottomPlate,
-            // this.parts.woodenPair,
+            this.parts.woodenPair,
             this.parts.panel
         );
+
+        this.group.rotation.y = Math.PI * (this.palletAngle / 180); // 设置旋转角度
+
         // 收集数据
-        this.group.userData.palletWidth = this.bottomPlateWidth;
-        this.group.userData.palletLength = this.bottomPlateLength;
-        this.group.userData.palletHeight = this.plateHeight;
+        this.group.userData.palletWidth = this.palletWidth;
+        this.group.userData.palletLength = this.palletLength;
+        this.group.userData.palletHeight = this.palletHeight;
         this.group.name = "pallet"
 
         this.scene.add(this.group);
@@ -212,14 +207,24 @@ export default class Pallet {
     // 更新托盘属性
     update() {
         // 检测托盘长度变化
-        if (this.bottomPlateLength !== this.preBottomPlateLength) {
+        if (this.palletLength !== this.prePalletLength) {
             this._updateAllStructure();
-            this.preBottomPlateLength = this.bottomPlateLength;
+            this.prePalletLength = this.palletLength;
         }
         // 检测托盘宽度变化
-        if (this.bottomPlateWidth !== this.preBottomPlateWidth) {
+        if (this.palletWidth !== this.prePalletWidth) {
             this._updateAllStructure();
-            this.preBottomPlateWidth = this.bottomPlateWidth;
+            this.prePalletWidth = this.palletWidth;
+        }
+        // 检测托盘高度变化
+        if (this.palletHeight !== this.prePalletHeight) {
+            this._updateAllStructure();
+            this.prePalletHeight = this.palletHeight;
+        }
+        // 检测托盘角度变化
+        if (this.palletAngle !== this.prePalletAngle) {
+            this._updateAllStructure();
+            this.prePalletAngle = this.palletAngle;
         }
     }
 
@@ -277,8 +282,8 @@ export default class Pallet {
     }
 
     // 创建支柱（兼容木材和塑料）
-    _createSupport(x, z, material) {
-        const geometry = new THREE.BoxGeometry(this.woodenPairLength, this.woodenPairHeight, this.woodenPairWidth);
+    _createSupport(length, width, height, i, j, material) {
+        const geometry = new THREE.BoxGeometry(length / 5, height, width / 5);
 
         // 如果是塑料材质，可以考虑添加一些细节，使其看起来更像塑料支柱
         if (this.materialType === 'plastic') {
@@ -286,7 +291,8 @@ export default class Pallet {
         }
 
         const support = new THREE.Mesh(geometry, material);
-        support.position.set(-this.bottomPlateLength / 2 + this.woodenPairLength / 2 + x, this.bottomPlateHeight + this.woodenPairHeight / 2, z);
+        support.position.set(-length / 2 + length / 5 * ( i - 3 ), height, -width / 2 + width / 5 * ( j - 3 ));
+        support.position.set(length / 5 * ( i - 2 ), height / 2, width / 5 * ( j - 2 ));
         return support;
     }
 
@@ -299,10 +305,17 @@ export default class Pallet {
         if (options.plasticTextureUrl) this.plasticTextureUrl = options.plasticTextureUrl;
 
         // 清除现有模型
+        // 清除现有模型
         this.scene.remove(this.group);
+        this._disposeGroup(this.group); // 释放资源
         this.group.clear();
         this.parts = {};
         this.textures = { wood: null, plastic: null };
+        // 重置预存值
+        this.prePalletLength = this.palletLength;
+        this.prePalletWidth = this.palletWidth;
+        this.prePalletHeight = this.palletHeight;
+        this.prePalletAngle = this.palletAngle;
 
         // 重新加载纹理并创建模型
         this._loadTextures().then(() => {
