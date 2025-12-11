@@ -23,6 +23,8 @@ export const commandHandlers = {
     // 堆垛机放货
     pickup: (equipmentId, containerId, x, y, row, z) => {
         const equipment = getDeviceById(equipmentId);
+        console.log(equipment);
+
 
         const container = getContainer(containerId);
 
@@ -113,7 +115,29 @@ export const commandHandlers = {
         mainTimeline.add(container.gaspMoveTo(x, z, baseDuration));
 
         return mainTimeline;
-    }
+    },
+
+    // 输送线顶升移栽升起
+    raiseConveyorLiftTransfer: (equipmentId, y) => {
+        const equipment = getDeviceById(equipmentId);
+
+        const mainTimeline = gsap.timeline();
+
+        mainTimeline.add(equipment.activateLiftTransfer(null, y));
+
+        return mainTimeline;
+    },
+
+    // 输送线顶升移栽降下
+    lowerConveyorLiftTransfer: (equipmentId) => {
+        const equipment = getDeviceById(equipmentId);
+
+        const mainTimeline = gsap.timeline();
+
+        mainTimeline.add(equipment.deactivateLiftTransfer(null));
+
+        return mainTimeline;
+    },
 
     // 设备报警
 }

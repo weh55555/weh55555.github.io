@@ -1,6 +1,7 @@
 // 滚筒输送线代码
 import { BaseEquipment } from '../equipment/baseEquipment'
 import * as THREE from "three";
+import gsap from 'gsap';
 
 export default class rollerConveyor extends BaseEquipment {
     constructor(scene, config = {}) {
@@ -51,7 +52,18 @@ export default class rollerConveyor extends BaseEquipment {
         this.liftTransferNum = 4;// 顶升移栽数量
         this.liftTransferSequence = 0;// 左侧顶升移栽序列
 
-                // 预定义共享材质
+        // 物理相关属性
+        this.physics = null;
+        this.physicsBodies = new Map(); // 存储物理体，key为Three.js对象
+        this.drumBodies = []; // 滚筒物理体数组，方便更新
+        this.physicsEnabled = true; // 是否启用物理
+
+        // 坐标触发参数
+        this.triggerPoint = config.triggerPoint || null; // 触发点坐标（世界坐标）
+        this.triggerThreshold = config.triggerThreshold || 0.5; // 触发阈值（距离）
+        this.triggeredBoxes = new Set(); // 已触发的料箱集合，避免重复触发
+
+        // 预定义共享材质
         this.shareMaterials = {
             // 框架
             framework: new THREE.MeshPhongMaterial({
@@ -100,7 +112,7 @@ export default class rollerConveyor extends BaseEquipment {
         this.preLiftTransferFlag = this.liftTransferFlag;// 用于检测顶升移栽功能变化
         this.guardrailRemovalHistory = []; // 记录每次删除操作的段
         this.isShowBrackets = true;
-        this.liftTransferFlag = false; // 是否启用输送线顶升移栽功能
+        this.liftTransferFlag = true; // 是否启用输送线顶升移栽功能
 
         // 预定义共享几何体
         // this.shareGeometies = {
@@ -243,7 +255,7 @@ export default class rollerConveyor extends BaseEquipment {
     }
 
     // 在线修改方法
-    update() {
+    update(turnoverBoxes = []) {
         // 检测输送线长度变化
         if (this.conveyorLength !== this.preConveyorLength) {
             this.frameworkLength = this.conveyorLength;
@@ -298,6 +310,11 @@ export default class rollerConveyor extends BaseEquipment {
             this._updateAllStructure();
             this.preGuardrailColor = this.guardrailColor;
         }
+        
+        // 检查所有周转箱是否到达触发点
+        turnoverBoxes.forEach(turnoverBox => {
+            this.checkBoxAtTriggerPoint(turnoverBox);
+        });
     }
 
     // 创建框架
@@ -619,5 +636,292 @@ export default class rollerConveyor extends BaseEquipment {
             crossbeam.visible = value; // 隐藏，不删除（方便恢复）
         });
         this.group.userData.isShowBrackets = value;
+    }
+
+    // 设置物理引擎实例
+    setPhysics(physics) {
+        this.physics = physics;
+    }
+    
+    // 初始化物理体
+    initPhysics() {
+        if (!this.physics || !this.physicsEnabled) return;
+
+        // 清除旧的物理体
+        this.clearPhysicsBodies();
+
+        // 创建框架物理体
+        this._createFrameworkPhysics();
+
+        // 创建滚筒物理体
+        this._createDrumsPhysics();
+
+        // 创建护栏物理体
+        this._createGuardrailsPhysics();
+
+        // 创建支架和横梁物理体
+        this._createBracketsPhysics();
+
+        // 创建顶升移栽物理体
+        if (this.liftTransferFlag){
+            this._createLiftTransferPhysics();
+        }
+    }
+
+     // 创建框架物理体
+    _createFrameworkPhysics() {
+        if (!this.parts.frameworks || !this.physics) return;
+
+        const framework = this.parts.frameworks.children[0];
+        if (!framework) return;
+
+        // 创建静态物理体
+        const frameworkBody = this.physics.createBoxBody(
+            { x: this.frameworkWidth / 2, y: this.frameworkHeight / 2, z: this.frameworkLength / 2 },
+            { mass: 0, position: framework.position.clone() }
+        );
+
+        this.physics.addBody(frameworkBody, framework);
+        this.physicsBodies.set(framework, frameworkBody);
+    }
+
+    // 创建滚筒物理体
+    _createDrumsPhysics() {
+        if (!this.parts.drums || !this.physics) return;
+
+        this.drumBodies = [];
+
+        this.parts.drums.children.forEach(drum => {
+            // 创建滚筒物理体
+            const drumBody = this.physics.createCylinderBody(
+                this.drumRadius, 
+                this.drumRadius, 
+                this.drumLength, 
+                16, 
+                { mass: 0, position: drum.position.clone() }
+            );
+
+            // 同步旋转
+            drumBody.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+
+            this.physics.addBody(drumBody, drum);
+            this.physicsBodies.set(drum, drumBody);
+            this.drumBodies.push(drumBody);
+        });
+    }
+
+    // 创建护栏物理体
+    _createGuardrailsPhysics() {
+        if (!this.parts.guardrails || !this.physics) return;
+
+        this.parts.guardrails.children.forEach(guardrail => {
+            // 获取护栏的尺寸和位置
+            const geometry = guardrail.geometry;
+            const box3 = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position);
+            const size = new THREE.Vector3();
+            box3.getSize(size);
+
+            // 创建静态物理体
+            const guardrailBody = this.physics.createBoxBody(
+                { x: size.x / 2, y: size.y / 2, z: size.z / 2 },
+                { mass: 0, position: guardrail.position.clone() }
+            );
+
+            this.physics.addBody(guardrailBody, guardrail);
+            this.physicsBodies.set(guardrail, guardrailBody);
+        });
+    }
+
+    // 创建支架和横梁物理体
+    _createBracketsPhysics() {
+        if (!this.physics) return;
+
+        // 创建支架物理体
+        if (this.parts.brackets) {
+            this.parts.brackets.children.forEach(bracket => {
+                // 获取支架的尺寸和位置
+                const geometry = bracket.geometry;
+                const box3 = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position);
+                const size = new THREE.Vector3();
+                box3.getSize(size);
+
+                // 创建静态物理体
+                const bracketBody = this.physics.createBoxBody(
+                    { x: size.x / 2, y: size.y / 2, z: size.z / 2 },
+                    { mass: 0, position: bracket.position.clone() }
+                );
+
+                this.physics.addBody(bracketBody, bracket);
+                this.physicsBodies.set(bracket, bracketBody);
+            });
+        }
+
+        // 创建横梁物理体
+        if (this.parts.crossbeams) {
+            this.parts.crossbeams.children.forEach(crossbeam => {
+                // 获取横梁的尺寸和位置
+                const geometry = crossbeam.geometry;
+                const box3 = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position);
+                const size = new THREE.Vector3();
+                box3.getSize(size);
+
+                // 创建静态物理体
+                const crossbeamBody = this.physics.createBoxBody(
+                    { x: size.x / 2, y: size.y / 2, z: size.z / 2 },
+                    { mass: 0, position: crossbeam.position.clone() }
+                );
+
+                this.physics.addBody(crossbeamBody, crossbeam);
+                this.physicsBodies.set(crossbeam, crossbeamBody);
+            });
+        }
+    }
+
+    // 创建顶升移栽物理体
+    _createLiftTransferPhysics() {
+        if (!this.parts.liftTransfers || !this.physics) return;
+
+        this.parts.liftTransfers.children.forEach(liftTransfer => {
+            // 获取顶升移栽的尺寸和位置
+            const geometry = liftTransfer.geometry;
+            const box3 = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position);
+            const size = new THREE.Vector3();
+            box3.getSize(size);
+            console.log(liftTransfer.position)
+
+            // 创建静态物理体
+            const liftTransferBody = this.physics.createBoxBody(
+                { x: size.x / 2, y: size.y / 2, z: size.z / 2 },
+                { mass: 0, position: liftTransfer.position.clone() }
+            );
+
+            this.physics.addBody(liftTransferBody, liftTransfer);
+            this.physicsBodies.set(liftTransfer, liftTransferBody);
+        });
+    }
+
+    // 清除所有物理体
+    clearPhysicsBodies() {
+        if (!this.physics) return;
+
+        this.physicsBodies.forEach(body => {
+            this.physics.removeBody(body);
+        });
+        this.physicsBodies.clear();
+        this.drumBodies = [];
+    }
+
+    // 设置顶升移栽标志
+    setLiftTransferFlag(flag) {
+        if (this.liftTransferFlag !== flag) {
+            this.liftTransferFlag = flag;
+            this._initStructure();
+        }
+    }
+
+    // 激活顶升移栽（升起）
+    activateLiftTransfer(turnoverBox = null, y) {
+        if (!this.liftTransferFlag) return;
+        
+        // 找到顶升移栽结构并升起
+        if (this.parts.liftTransfers) {
+            // 使用GSAP平滑升起
+            gsap.to(this.parts.liftTransfers.position, {
+                y: y,
+                duration: 1,
+                ease: 'power2.out'
+            });
+        }
+        
+        // 如果有周转箱，同步抬起
+        if (turnoverBox && turnoverBox.group) {
+            gsap.to(turnoverBox.group.position, {
+                y: y,
+                duration: 1,
+                ease: 'power2.out'
+            });
+        }
+    }
+
+    // 关闭顶升移栽（降下）
+    deactivateLiftTransfer(turnoverBox = null) {
+        if (!this.liftTransferFlag) return;
+        
+        // 找到顶升移栽结构并降下
+        if (this.parts.liftTransfers) {
+            // 使用GSAP平滑降下
+            gsap.to(this.parts.liftTransfers.position, {
+                y: 0,
+                duration: 1,
+                ease: 'power2.out'
+            });
+        }
+        
+        // 如果有周转箱，同步降下
+        if (turnoverBox && turnoverBox.group) {
+            gsap.to(turnoverBox.group.position, {
+                y: 0,
+                duration: 1,
+                ease: 'power2.out'
+            });
+        }
+    }
+
+    // 检查顶升移栽是否激活
+    isLiftTransferActive() {
+        if (!this.liftTransferFlag || !this.parts.liftTransfers) return false;
+        return this.parts.liftTransfers.position.y > 0.1;
+    }
+
+    // 设置触发点坐标（世界坐标）
+    setTriggerPoint(x, y, z) {
+        this.triggerPoint = new THREE.Vector3(x, y, z);
+    }
+
+    // 设置触发阈值
+    setTriggerThreshold(threshold) {
+        this.triggerThreshold = threshold;
+    }
+
+    // 检测周转箱是否到达触发点
+    checkBoxAtTriggerPoint(turnoverBox) {
+        if (!this.triggerPoint || !this.liftTransferFlag) return false;
+
+        // 获取周转箱的世界坐标
+        const boxPos = turnoverBox.calculateWorldPosition();
+        
+        // 将周转箱的世界坐标转换为输送线的局部坐标
+        const localPos = this.group.worldToLocal(boxPos.clone());
+        
+        // 计算周转箱在Z轴方向与触发点的距离
+        const distance = Math.abs(localPos.z - this.triggerPoint);
+        
+        // 如果距离小于阈值，且料箱未被触发过
+        if (distance <= this.triggerThreshold && !this.triggeredBoxes.has(turnoverBox)) {
+            // 标记料箱已触发
+            this.triggeredBoxes.add(turnoverBox);
+            // 激活顶升移栽，并传递周转箱参数
+            this.activateLiftTransfer(turnoverBox);
+            console.log(`周转箱到达触发点 (Z坐标: ${this.triggerPoint.toFixed(2)})，激活顶升移栽`);
+            return true;
+        }
+        
+        // 如果距离大于阈值，且料箱已被触发过
+        if (distance > this.triggerThreshold && this.triggeredBoxes.has(turnoverBox)) {
+            // 移除触发标记
+            this.triggeredBoxes.delete(turnoverBox);
+            // 关闭顶升移栽，并传递周转箱参数
+            this.deactivateLiftTransfer(turnoverBox);
+            console.log(`周转箱离开触发点，关闭顶升移栽`);
+            return false;
+        }
+        
+        return false;
+    }
+
+    // 清除触发状态
+    clearTriggerState() {
+        this.triggeredBoxes.clear();
+        this.deactivateLiftTransfer();
     }
 }

@@ -9,7 +9,7 @@
 import { onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import * as THREE from "three";
-import StackerMachine from "../tree/equipment/liftingStacker";
+import StackerMachine from "../three/equipment/liftingStacker";
 import SceneGUI from '../three/ScenGUI';
 import camera from "@/three/camera";
 import Renderer from "../three/renderer";

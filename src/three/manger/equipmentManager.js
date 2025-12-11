@@ -9,11 +9,12 @@ export function getDeviceById(deviceId) {
 }
 
 // 可选：注册设备（在 loadShelfFromJSON 创建设备后调用）
-export function registerDevice(device) {
-    if (device.equipmentId) {
-        globalDeviceMap.set(device.equipmentId, device);
-        console.log("注册设备", globalDeviceMap);
+export function registerDevice(equipmentId, device) {
+    if (equipmentId && getDeviceById(equipmentId) === null) {
+        globalDeviceMap.set(equipmentId, device);
+        return true;
     }
+    return false;
 }
 
 // 可选：卸载设备时移除

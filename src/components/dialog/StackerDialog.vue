@@ -134,18 +134,30 @@ function updateShelfKeys() {
 
 function confrimShelfDetailDialogForm() {
   if (!formData.aisleNo) {
-    console.warn('请先选择巷道编号');
+    ElMessage({
+      message: `请先选择巷道编号`,
+      type: 'warning',
+      plain: true,
+    })
     return;
   }
 
   if (!formData.equipmentId) {
-    console.warn('请先输入设备编号');
+    ElMessage({
+      message: `请先输入设备编号`,
+      type: 'warning',
+      plain: true,
+    })
     return;  
   }
 
   const shelf = getShelfById(formData.aisleNo);
   if (!shelf) {
-    console.warn('未找到对应的货架');
+    ElMessage({
+      message: `未找到${formData.aisleNo}号货架`,
+      type: 'warning',
+      plain: true,
+    })
     return;
   }
 

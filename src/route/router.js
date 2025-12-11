@@ -102,6 +102,13 @@ const routes = [
     name: 'equipmentMonitor'
   },
 
+  // 物理引擎示例
+  {
+    path: '/physics-example',
+    component: () => import('../components/PhysicsExample.vue'),
+    name: 'physicsExample'
+  },
+
 ]
 
 const router = createRouter({

@@ -38,8 +38,8 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import * as THREE from 'three';
-import SceneGUI from '@/tree/ScenGUI';
-import Renderer from "../tree/renderer";
+import SceneGUI from '@/three/ScenGUI';
+import Renderer from "../three/renderer";
 import StackerMachine from '@/three/equipment/StackerMachine';
 import ShelvesMachine from '@/three/equipment/singleDeepShelf';
 import RollerConveyor from '@/three/equipment/rollerConveyor';

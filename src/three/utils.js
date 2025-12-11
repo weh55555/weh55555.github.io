@@ -633,7 +633,7 @@ export default class Utils {
           continue;
       }
       if (loadedDevice && loadedDevice.group) {
-        registerDevice(loadedDevice);
+        registerDevice(loadedDevice.equipmentId, loadedDevice);
         registerShelf(loadedDevice);
         // 只有当draggableObjects存在且是数组时才添加到可拖拽对象池
         if (draggableObjects && Array.isArray(draggableObjects)) {

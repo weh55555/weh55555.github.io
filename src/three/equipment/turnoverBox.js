@@ -151,6 +151,33 @@ export default class TurnoverBox {
         return worldPosition;
     }
 
+    // 更新料箱状态
+    update(deltaTime) {
+        // 可以在这里添加料箱的状态更新逻辑
+        // 例如：检测碰撞、更新位置等
+    }
+
+    // 设置料箱的输送线管理器
+    setConveyorManager(manager) {
+        this.conveyorManager = manager;
+    }
+
+    // 获取料箱当前所在的输送线
+    getCurrentConveyor() {
+        if (this.conveyorManager) {
+            return this.conveyorManager.findCurrentConveyor(this);
+        }
+        return null;
+    }
+
+    // 获取料箱前方的下一条输送线
+    getNextConveyor() {
+        if (this.conveyorManager) {
+            const currentConveyor = this.conveyorManager.findCurrentConveyor(this);
+            return this.conveyorManager.findNextConveyor(this, currentConveyor);
+        }
+        return null;
+    }
     // ========== GSAP 动画接口 ==========
 
     // 获取当前世界位置（复用缓存向量）

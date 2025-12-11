@@ -952,45 +952,10 @@ const handleKeyDown = (event) => {
             lockView();
             break;
         case 'z':
-            // currentEquipment._isAlarming = !currentEquipment._isAlarming;
-            // if (currentEquipment._isAlarming) {
-            //     utils.setAlarmDisplay(currentEquipment, 0xEF4444, "blink");
-            // } else {
-            //     utils.clearSelection(currentEquipment);
-            //     utils.stopBlink(currentEquipment);
-            // }
-            if (i == 1) {
-                commandHandlers.addContainer("00001", "121332", { x: 29.00, y: 4.5, z: -6.63 });
-                commandHandlers.addContainer("00002", "121333", { x: 49.79, y: 4.5, z: -22.30 });
-                commandHandlers.addContainer("00003", "121334", { x: 9.61, y: 4.5, z: -6.63 });
-                commandHandlers.addContainer("00004", "121335", { x: 49.79, y: 4.5, z: -22.30 });
-
-                // 一号堆垛机取货
-                commandHandlers.pickup("M01", "00001", 29.00, 4, 2, -6.72);
-                // 二号堆垛机取货
-                commandHandlers.pickup("M02", "00003", 9.61, 4, 2, -6.72);
-
-                commandHandlers.moveContainer("00002", 29.00, -7.28, 4);
-                commandHandlers.moveContainer("00004", 9.61, -7.28, 4);
-            }
-            if (i == 2) {
-                commandHandlers.releaseByPosition("M01", "1", 1, 1, 1);
-                commandHandlers.releaseByPosition("M02", "2", 1, 1, 1);
-
-                // commandHandlers.release("M01", -2, 2);
-                // commandHandlers.release("M02", -6.5, 12);
-            }
-            if (i == 3) {
-                commandHandlers.pickupByPosition("M01", "1", "00001", 10, 7, 1);
-                commandHandlers.pickupByPosition("M02", "2", "00003", 1, 1, 1);
-            }
-            if (i == 4) {
-                commandHandlers.release("M01", 3, 7);
-                commandHandlers.release("M02", -6.5, 17);
-            }
-
-            i++;
-
+            commandHandlers.raiseConveyorLiftTransfer("1", 0.4)
+            break;
+        case 'x':
+            commandHandlers.lowerConveyorLiftTransfer("1")
             break;
         case 'p':
             pointPickerDebug.enabled = !pointPickerDebug.enabled;
