@@ -107,8 +107,6 @@ export default class TurnoverBox {
             this._updateAllStructure();
             this.preTurnoverBoxColor = this.turnoverBoxColor;
         }
-
-
     }
 
     // 全结构更新方法
@@ -149,12 +147,6 @@ export default class TurnoverBox {
         const worldPosition = localPosition.applyMatrix4(worldMatrix);
 
         return worldPosition;
-    }
-
-    // 更新料箱状态
-    update(deltaTime) {
-        // 可以在这里添加料箱的状态更新逻辑
-        // 例如：检测碰撞、更新位置等
     }
 
     // 设置料箱的输送线管理器

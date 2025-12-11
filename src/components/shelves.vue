@@ -8,7 +8,8 @@
 <script setup>
 import { onMounted } from 'vue';
 import * as THREE from "three";
-import shelves from "../three/equipment/singleDeepShelf";
+import singleDeepShelf from "../three/equipment/singleDeepShelf";
+import doubleDeepShelf from "../three/equipment/ASRSShelf";
 import SceneGUI from '../three/ScenGUI';
 import camera from "@/three/camera";
 import Renderer from "../three/renderer";
@@ -35,15 +36,19 @@ onMounted(() => {
 
     scene.add(new THREE.AmbientLight(0xffffff, 0.8));
 
-    // 创建立库货架
-    const shelve = new shelves(scene);
-    scene.add(shelve.group);
+    // // 创建单深位立库货架
+    // const single = new singleDeepShelf(scene);
+    // scene.add(single.group);
+
+    // 创建双深位立库货架
+    const double = new doubleDeepShelf(scene);
+    scene.add(double.group);
 
     // 添加GUI控制（基于之前封装的GUI类）
-    const gui = new SceneGUI({
-        shelve: shelve // 绑定参数对象
-    });
-    gui.init();
+    // const gui = new SceneGUI({
+    //     shelve: single // 绑定参数对象
+    // });
+    // gui.init();
 
     renderer.startAnimation();
 

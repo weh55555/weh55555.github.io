@@ -100,7 +100,6 @@ export default class SingleDeepShelf extends BaseEquipment {
             this.parts.columns.add(leftColumn03, leftColumn04)
         }
 
-
         // ========= 立柱支撑 =========
         const H = this.shelvesHeight;
         const h = this.FloorHeight;// 标准层高0.8m

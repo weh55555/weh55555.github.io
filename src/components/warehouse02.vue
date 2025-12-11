@@ -263,10 +263,10 @@
                                     <el-slider v-model="singleDeepShelf.length" :min="2" :max="10" :step="1" show-input
                                         size="small" @input="changeSingleDeepShelfLength" />
                                 </div>
-                                <span class="demonstration">库位深度</span>
+                                <span class="demonstration">库位宽度</span>
                                 <div>
-                                    <el-slider v-model="singleDeepShelf.depth" :min="2" :max="10" :step="1" show-input
-                                        size="small" @input="changeSingleDeepShelfDepth" />
+                                    <el-slider v-model="singleDeepShelf.width" :min="2" :max="10" :step="1" show-input
+                                        size="small" @input="changeSingleDeepShelfWidth" />
                                 </div>
                                 <span class="demonstration">库位层数</span>
                                 <div>
@@ -277,6 +277,11 @@
                                 <div>
                                     <el-slider v-model="singleDeepShelf.column" :min="1" :max="25" :step="1" show-input
                                         size="small" @input="changeSingleDeepShelfColumn" />
+                                </div>
+                                <span class="demonstration">库位深度</span>
+                                <div>
+                                    <el-slider v-model="singleDeepShelf.depth" :min="1" :max="25" :step="1" show-input
+                                        size="small" @input="changeSingleDeepShelfDepth" />
                                 </div>
                                 <span class="demonstration">巷道间距</span>
                                 <div>
@@ -541,7 +546,7 @@ import * as THREE from 'three';
 import Utils from "../three/utils";
 import Renderer from "../three/renderer";
 import LiftingStacker from '@/three/equipment/liftingStacker';
-import SingleDeepShelf from '@/three/equipment/singleDeepShelf';
+import SingleDeepShelf from '@/three/equipment/ASRSShelf';
 import RollerConveyor from '@/three/equipment/rollerConveyor';
 import CurvedRollerConveyor from '@/three/equipment/curvedRollerConveyor';
 import TurnoverBox from '@/three/equipment/turnoverBox';
@@ -580,7 +585,7 @@ const data = [
             {
                 label: '立库库位',
                 children: [
-                    { label: '单深位货架', type: 'singleDeepShelf', isLeaf: true },
+                    { label: '立库货架', type: 'singleDeepShelf', isLeaf: true },
                 ],
             },
             {
@@ -680,9 +685,10 @@ const liftingStacker = reactive({
 const singleDeepShelf = reactive({
     height: 6,// 高度
     length: 4,// 长度
-    depth: 10,// 深度
+    width: 10,// 深度
     level: 12,// 层数
     column: 1,// 列数
+    depth: 1,// 深度
     aisleInterval: 15,// 巷道间距
     singleDeepShelfAngle: 0,// 单深位库位角度
 });
@@ -759,7 +765,7 @@ const EQUIPMENT_SERIALIZERS = {
     singleDeepShelf: {
         paramKeys: [
             'storageLength', 'storageWidth', 'storageHeight',
-            'storageLevel', 'rowNum', 'shelvesDepth', 'aisleInterval',
+            'storageLevel', 'rowNum', 'shelvesColumn', 'shelvesDepth','aisleInterval',
         ]
     },
     rollerConveyor: {
@@ -848,9 +854,9 @@ const onDrop = (event) => {
                 if (currentEquipment instanceof SingleDeepShelf) {
                     singleDeepShelf.height = currentEquipment.storageHeight;
                     singleDeepShelf.length = currentEquipment.storageLength;
-                    singleDeepShelf.depth = currentEquipment.storageWidth;
+                    singleDeepShelf.width = currentEquipment.storageWidth;
                     singleDeepShelf.level = currentEquipment.storageLevel;
-                    singleDeepShelf.column = currentEquipment.params.shelvesDepth;
+                    singleDeepShelf.column = currentEquipment.params.shelvesColumn;
                     singleDeepShelf.aisleInterval = currentEquipment.params.aisleInterval;
                     singleDeepShelf.singleDeepShelfAngle = currentEquipment.singleDeepShelfAngle;
                 }
@@ -1099,9 +1105,9 @@ function selectEquipment(group) {
             if (currentEquipment instanceof SingleDeepShelf) {
                 singleDeepShelf.height = currentEquipment.storageHeight;
                 singleDeepShelf.length = currentEquipment.storageLength;
-                singleDeepShelf.depth = currentEquipment.storageWidth;
+                singleDeepShelf.width = currentEquipment.storageWidth;
                 singleDeepShelf.level = currentEquipment.storageLevel;
-                singleDeepShelf.column = currentEquipment.params.shelvesDepth;
+                singleDeepShelf.column = currentEquipment.params.shelvesColumn;
                 singleDeepShelf.aisleInterval = currentEquipment.params.aisleInterval;
                 singleDeepShelf.singleDeepShelfAngle = currentEquipment.singleDeepShelfAngle;
             }
@@ -1869,6 +1875,7 @@ function changeGridHelper() {
 function changeTurnoverBoxHeight() {
     if (currentEquipment instanceof TurnoverBox) {
         currentEquipment.boxHeight = turnoverBox.height; // 更新高度
+        console.log(currentEquipment.boxHeight)
         currentEquipment.update(); // 调用 update 方法
     }
 }
@@ -2029,10 +2036,10 @@ function changeSingleDeepShelfLength() {
     }
 }
 
-// 修改单深位立库库位深度
-function changeSingleDeepShelfDepth() {
+// 修改单深位立库库位宽度
+function changeSingleDeepShelfWidth() {
     if (currentEquipment instanceof SingleDeepShelf) {
-        currentEquipment.storageWidth = singleDeepShelf.depth; // 更新深度
+        currentEquipment.storageWidth = singleDeepShelf.width; // 更新深度
         currentEquipment.update(); // 调用 update 方法
     } else {
         console.warn('Current equipment is not a SingleDeepShelf.');
@@ -2070,7 +2077,15 @@ function changeSingleDeepShelfAisleInterval() {
 // 修改单深位立库库位列数
 function changeSingleDeepShelfColumn() {
     if (currentEquipment instanceof SingleDeepShelf) {
-        currentEquipment.params.shelvesDepth = singleDeepShelf.column; // 更新列数
+        currentEquipment.params.shelvesColumn = singleDeepShelf.column; // 更新列数
+        currentEquipment.update(); // 调用 update 方法
+    } else {
+        console.warn('Current equipment is not a SingleDeepShelf.');
+    }
+}
+function changeSingleDeepShelfDepth() {
+    if (currentEquipment instanceof SingleDeepShelf) {
+        currentEquipment.params.shelvesDepth = singleDeepShelf.depth; // 更新深度
         currentEquipment.update(); // 调用 update 方法
     } else {
         console.warn('Current equipment is not a SingleDeepShelf.');

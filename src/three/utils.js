@@ -1,6 +1,6 @@
 // 封装工具集
 import * as THREE from "three";
-import SingleDeepShelf from "./equipment/singleDeepShelf";
+import SingleDeepShelf from "./equipment/ASRSShelf";
 import RollerConveyor from "./equipment/rollerConveyor";
 import CurvedRollerConveyor from "./equipment/curvedRollerConveyor";
 import LiftingStacker from "./equipment/liftingStacker";
