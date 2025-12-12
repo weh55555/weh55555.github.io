@@ -5,12 +5,15 @@ import TurnoverBox from '../equipment/turnoverBox';
 const containers = new Map();// 用 Map 管理，便于按 ID 查找
 
 class ContainerManager {
-    constructor(scene) {
+    constructor(scene, physics) {
         this.scene = scene;
+        this.physics = physics;
     }
 
     addContainer(containerId, taskId, position = new THREE.Vector3(0, 0, 0), rotation = 90) {
-        const container = new TurnoverBox(this.scene);
+        const container = new TurnoverBox(this.scene, this.physics);
+        container.setPhysics(this.physics);
+        container.initPhysics();
         container.containerId = containerId;
         container.taskId = taskId;
         container.group.position.copy(position);

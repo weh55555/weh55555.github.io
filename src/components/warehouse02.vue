@@ -545,6 +545,7 @@ import { ElNotification, ElMessageBox, ElMessage, ElSlider, ElColorPicker } from
 import * as THREE from 'three';
 import Utils from "../three/utils";
 import Renderer from "../three/renderer";
+import Physics from '../three/physics';
 import LiftingStacker from '@/three/equipment/liftingStacker';
 import SingleDeepShelf from '@/three/equipment/ASRSShelf';
 import RollerConveyor from '@/three/equipment/rollerConveyor';
@@ -802,7 +803,7 @@ const EQUIPMENT_SERIALIZERS = {
 // 使用shallowRef只监听顶层属性变化
 const dialogEquipmentData = shallowRef({});
 
-let scene, camera, renderer, utils, dragControls, currentEquipment, selectedMesh, globalClickListener;
+let scene, camera, renderer, utils, dragControls, currentEquipment, selectedMesh, globalClickListener, physics;
 
 const draggableObjects = [];
 
@@ -963,6 +964,9 @@ const handleKeyDown = (event) => {
         case 'x':
             commandHandlers.lowerConveyorLiftTransfer("1")
             break;
+        case 'c':
+            moveContainer();
+            break;
         case 'p':
             pointPickerDebug.enabled = !pointPickerDebug.enabled;
             if (pointPickerDebug.enabled) {
@@ -977,6 +981,32 @@ const handleKeyDown = (event) => {
             break;
     }
 };
+
+async function moveContainer() {
+    try {
+        // 将GSAP时间线转换为Promise的工具函数
+        function timelineToPromise(timeline) {
+            return new Promise((resolve) => {
+                if (timeline && typeof timeline.eventCallback === 'function') {
+                    timeline.eventCallback("onComplete", resolve);
+                } else {
+                    // 如果没有有效的时间线，立即解析
+                    resolve();
+                }
+            });
+        }
+        // 第一步：执行添加容器动画
+        const gasp1 = commandHandlers.addContainer("00001", "121332", {x: 49.52, y: 4.62, z: -22.19});
+        await timelineToPromise(gasp1);
+
+        // 第二部：执行料箱移动动画
+        const gasp2 = commandHandlers.moveContainer("00001", 10, null, 2);
+        await timelineToPromise(gasp2);
+
+    } catch (error) {
+        console.error('动画执行过程中出错:', error);
+    }
+} 
 
 function openObjectFollowing() {
     if (currentEquipment && currentEquipment.group) {
@@ -1627,7 +1657,73 @@ function saveScene(fileName = 'scene.json') {
             },
             grid: [],
             equipmentList: [], // 保存场景中的所有设备
+            physics: null, // 保存物理引擎状态
         };
+
+        // 保存物理引擎状态
+        if (physics) {
+            const physicsData = {
+                // 物理世界设置
+                gravity: physics.getGravity().toArray(),
+                timeStep: physics.getTimeStep(),
+                bodies: [],
+                constraints: []
+            };
+
+            // 保存所有物理体
+            physics.bodies.forEach((body, bodyId) => {
+                // 获取对应的Three.js对象
+                const threeObject = physics.getThreeObjectFromBody(body);
+                
+                // 只保存与Three.js对象关联的物理体
+                if (threeObject) {
+                    const bodyData = {
+                        id: bodyId,
+                        position: body.position.toArray(),
+                        quaternion: body.quaternion.toArray(),
+                        velocity: body.velocity.toArray(),
+                        angularVelocity: body.angularVelocity.toArray(),
+                        mass: body.mass,
+                        type: body.type,
+                        // 物理属性
+                        friction: body.friction,
+                        restitution: body.restitution,
+                        linearDamping: body.linearDamping,
+                        angularDamping: body.angularDamping,
+                        // 关联的Three.js对象信息（用于恢复）
+                        threeObject: {
+                            name: threeObject.name,
+                            uuid: threeObject.uuid
+                        }
+                    };
+                    
+                    physicsData.bodies.push(bodyData);
+                }
+            });
+
+            // 保存所有约束
+            physics.constraints.forEach((constraint, constraintId) => {
+                const constraintData = {
+                    id: constraintId,
+                    type: constraint.type,
+                    // 约束属性（根据约束类型可能需要调整）
+                    bodyA: constraint.bodyA ? constraint.bodyA.id : null,
+                    bodyB: constraint.bodyB ? constraint.bodyB.id : null,
+                    // 其他约束参数
+                    pivotA: constraint.pivotA ? constraint.pivotA.toArray() : null,
+                    pivotB: constraint.pivotB ? constraint.pivotB.toArray() : null,
+                    axisA: constraint.axisA ? constraint.axisA.toArray() : null,
+                    axisB: constraint.axisB ? constraint.axisB.toArray() : null,
+                    angle: constraint.angle,
+                    maxForce: constraint.maxForce,
+                    collideConnected: constraint.collideConnected
+                };
+                
+                physicsData.constraints.push(constraintData);
+            });
+
+            sceneData.physics = physicsData;
+        }
 
         // 保存坐标轴
         if (utils.axesHelper !== null) {
@@ -1787,9 +1883,104 @@ function loadScene(file) {
                 scene.add(light);
             }
         });
+        
+        // 加载物理引擎状态
+        if (sceneData.physics && physics) {
+            try {
+                // 设置物理世界参数
+                physics.world.gravity.set(...sceneData.physics.gravity);
+                physics.timeStep = sceneData.physics.timeStep;
+                
+                // 等待设备完全加载后再恢复物理体状态
+                setTimeout(() => {
+                    // 存储Three.js对象的UUID到对象的映射
+                    const uuidToThreeObject = new Map();
+                    const nameToThreeObjects = new Map();
+                    
+                    // 递归遍历场景中的所有对象，建立UUID和名称映射
+                    function buildObjectMaps(obj) {
+                        if (obj.uuid) {
+                            uuidToThreeObject.set(obj.uuid, obj);
+                        }
+                        
+                        if (obj.name) {
+                            if (!nameToThreeObjects.has(obj.name)) {
+                                nameToThreeObjects.set(obj.name, []);
+                            }
+                            nameToThreeObjects.get(obj.name).push(obj);
+                        }
+                        
+                        if (obj.children) {
+                            obj.children.forEach(child => buildObjectMaps(child));
+                        }
+                    }
+                    
+                    buildObjectMaps(scene);
+                    
+                    // 恢复所有物理体状态
+                    sceneData.physics.bodies.forEach(bodyData => {
+                        let threeObject = null;
+                        
+                        // 首先尝试通过UUID查找对象
+                        if (bodyData.threeObject && bodyData.threeObject.uuid) {
+                            threeObject = uuidToThreeObject.get(bodyData.threeObject.uuid);
+                        }
+                        
+                        // 如果UUID查找失败，尝试通过名称查找
+                        if (!threeObject && bodyData.threeObject && bodyData.threeObject.name) {
+                            const objects = nameToThreeObjects.get(bodyData.threeObject.name);
+                            if (objects && objects.length > 0) {
+                                // 如果有多个同名对象，选择第一个
+                                threeObject = objects[0];
+                            }
+                        }
+                        
+                        // 如果找到对应的Three.js对象，恢复物理体状态
+                        if (threeObject) {
+                            // 检查是否已经有物理体与该对象关联
+                            const existingBody = physics.threeObjectToBody.get(threeObject);
+                            if (existingBody) {
+                                // 恢复物理体状态
+                                existingBody.position.set(...bodyData.position);
+                                existingBody.quaternion.set(...bodyData.quaternion);
+                                existingBody.velocity.set(...bodyData.velocity);
+                                existingBody.angularVelocity.set(...bodyData.angularVelocity);
+                                
+                                // 恢复物理属性
+                                existingBody.mass = bodyData.mass;
+                                existingBody.type = bodyData.type;
+                                existingBody.friction = bodyData.friction;
+                                existingBody.restitution = bodyData.restitution;
+                                existingBody.linearDamping = bodyData.linearDamping;
+                                existingBody.angularDamping = bodyData.angularDamping;
+                                
+                                // 同步物理体到Three.js对象
+                                physics.syncBodyToThree(existingBody, threeObject);
+                            }
+                        }
+                    });
+                    
+                    // 恢复所有约束（如果需要的话）
+                    // 注意：约束的恢复可能需要更复杂的逻辑，因为需要找到对应的bodyA和bodyB
+                    if (sceneData.physics.constraints) {
+                        sceneData.physics.constraints.forEach(constraintData => {
+                            // 这里可以根据需要实现约束的恢复逻辑
+                            // 由于约束的恢复比较复杂，需要找到对应的bodyA和bodyB
+                            // 可以根据约束数据中的bodyA和bodyB的id或其他标识来查找
+                            console.log('Constraint data:', constraintData);
+                        });
+                    }
+                    
+                    console.log('物理引擎状态加载完成');
+                }, 100); // 延迟100ms确保设备完全加载
+                
+            } catch (error) {
+                console.error('加载物理引擎状态失败:', error);
+            }
+        }
 
         // 递归加载设备
-        utils.loadShelfFromJSON(scene, sceneData.equipmentList, draggableObjects);
+        utils.loadShelfFromJSON(physics, scene, sceneData.equipmentList, draggableObjects);
     };
     reader.readAsText(file);
 }
@@ -2326,11 +2517,17 @@ function changeRoboticArm() {
 /****** 环境列表设置方法 ******/
 
 onMounted(() => {
+    // 初始化物理引擎
+    physics = markRaw(new Physics({
+        gravity: new THREE.Vector3(0, -9.82, 0),
+        timeStep: 1/60
+    }));
+
     // 初始化 Three.js 场景
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x9dd7eb);// 蓝色背景
 
-    const cm = new ContainerManager(scene);
+    const cm = new ContainerManager(scene, physics);
     setContainerManager(cm);
 
     camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);

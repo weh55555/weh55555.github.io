@@ -1,5 +1,6 @@
 // 周转箱代码
 import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
 import gsap from 'gsap';
 
 export default class TurnoverBox {
@@ -38,6 +39,15 @@ export default class TurnoverBox {
         this.preturnoverBoxAngle = this.turnoverBoxAngle;// 用于检测周转箱角度变化
         this.preTurnoverBoxColor = this.turnoverBoxColor;// 用于检测周转箱颜色变化
 
+        // 物理相关属性
+        this.physics = null;
+        this.physicsBodies = new Map(); // 存储物理体，key为Three.js对象
+        this.physicsEnabled = true; // 是否启用物理
+        
+        // 缓存每个表面的上一次世界位置和旋转
+        this.surfacePositions = new Map();
+        this.surfaceQuaternions = new Map();
+
         this._initStructure();
     }
 
@@ -52,17 +62,16 @@ export default class TurnoverBox {
         const side4 = this.createSide2(0, this.boxHeight / 2, -(this.boxLength - this.boxThickness) / 2);
         this.parts.bottomSurface.add(bottomSurface, side1, side2, side3, side4);
 
-
-        //========== 组 装 ==========
+        // 组装
         this.group.add(
-            this.parts.bottomSurface,// 底面
+            this.parts.bottomSurface // 底面
         );
 
         this.group.rotation.y = Math.PI * (this.turnoverBoxAngle / 180); // 设置旋转角度
-
         this.group.name = "turnoverBox";
 
-        this.scene.add(this.group);
+        // 不要自动添加到场景，让用户自己决定何时添加
+        // this.scene.add(this.group);
     }
 
     _createBottomSurface(x, y, z) {
@@ -107,6 +116,152 @@ export default class TurnoverBox {
             this._updateAllStructure();
             this.preTurnoverBoxColor = this.turnoverBoxColor;
         }
+        
+        // 更新物理体的位置和旋转
+        this.updatePhysicsBodies();
+    }
+    
+    // 更新物理体的位置和旋转
+    updatePhysicsBodies() {
+        if (!this.physics || this.physicsBodies.size === 0) return;
+        
+        // 确保更新所有对象的矩阵世界
+        this.group.updateMatrixWorld(true);
+        
+        this.parts.bottomSurface.children.forEach(surface => {
+            // 获取3D模型的世界坐标和旋转
+            const worldPosition = new THREE.Vector3();
+            const worldQuaternion = new THREE.Quaternion();
+            surface.getWorldPosition(worldPosition);
+            surface.getWorldQuaternion(worldQuaternion);
+            
+            // 检查位置或旋转是否发生变化
+            let positionChanged = false;
+            let quaternionChanged = false;
+            
+            const prevPosition = this.surfacePositions.get(surface);
+            const prevQuaternion = this.surfaceQuaternions.get(surface);
+            
+            if (!prevPosition) {
+                positionChanged = true;
+                this.surfacePositions.set(surface, worldPosition.clone());
+            } else if (!prevPosition.equals(worldPosition)) {
+                positionChanged = true;
+                prevPosition.copy(worldPosition);
+            }
+            
+            if (!prevQuaternion) {
+                quaternionChanged = true;
+                this.surfaceQuaternions.set(surface, worldQuaternion.clone());
+            } else if (!prevQuaternion.equals(worldQuaternion)) {
+                quaternionChanged = true;
+                prevQuaternion.copy(worldQuaternion);
+            }
+            
+            // 只有当位置或旋转发生变化时，才更新物理体
+            if (positionChanged || quaternionChanged) {
+                // 获取对应的物理体
+                const body = this.physicsBodies.get(surface);
+                if (body) {
+                    // 更新物理体的位置和旋转
+                    if (positionChanged) {
+                        body.position.copy(new CANNON.Vec3(worldPosition.x, worldPosition.y, worldPosition.z));
+                    }
+                    if (quaternionChanged) {
+                        body.quaternion.copy(new CANNON.Quaternion(worldQuaternion.x, worldQuaternion.y, worldQuaternion.z, worldQuaternion.w));
+                    }
+                }
+            }
+        });
+    }
+
+    // 设置物理引擎
+    setPhysics(physics) {
+        this.physics = physics;
+    }
+
+    // 初始化物理体
+    initPhysics() {
+        if (!this.physics) return;
+        
+        // 清除旧的物理体
+        this.clearPhysicsBodies();
+        
+        // 创建物理体
+        this._createPhysics();
+    }
+
+    // 创建物理体
+    _createPhysics() {
+        if (!this.parts.bottomSurface || !this.physics) return;
+
+        // 确保更新所有对象的矩阵世界，这样才能正确获取世界坐标
+        this.group.updateMatrixWorld(true);
+        
+        this.parts.bottomSurface.children.forEach(surface => {
+            // 获取几何体的边界盒以计算尺寸
+            const geometry = surface.geometry;
+            const box3 = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position);
+            const size = new THREE.Vector3();
+            box3.getSize(size);
+            
+            // 计算半尺寸
+            const halfSize = new THREE.Vector3(
+                size.x / 2, 
+                size.y / 2, 
+                size.z / 2
+            );
+
+            // 获取3D模型的世界坐标和旋转
+            const worldPosition = new THREE.Vector3();
+            const worldQuaternion = new THREE.Quaternion();
+            surface.getWorldPosition(worldPosition);
+            surface.getWorldQuaternion(worldQuaternion);
+
+            // 创建物理体
+            const surfaceBody = this.physics.createBoxBody(
+                { x: halfSize.x, y: halfSize.y, z: halfSize.z },
+                { 
+                    mass: 0
+                }
+            );
+            
+            // 不传递Three.js对象给addBody，避免物理引擎自动同步位置
+            // 这样可以保持我们的模型结构不变
+            this.physics.addBody(surfaceBody);
+            this.physicsBodies.set(surface, surfaceBody);
+            
+            // 直接设置物理体的世界位置和旋转，确保与3D模型一致
+            surfaceBody.position.copy(new CANNON.Vec3(worldPosition.x, worldPosition.y, worldPosition.z));
+            surfaceBody.quaternion.copy(new CANNON.Quaternion(worldQuaternion.x, worldQuaternion.y, worldQuaternion.z, worldQuaternion.w));
+        });
+    }
+    
+
+    // 清除所有物理体
+    clearPhysicsBodies() {
+        if (!this.physics) return;
+
+        this.physicsBodies.forEach(body => {
+            this.physics.removeBody(body);
+        });
+        this.physicsBodies.clear();
+    }
+
+    // 更新物理体位置和旋转
+    _syncPhysicsBody() {
+        if (!this.physics || this.physicsBodies.size === 0) return;
+
+        const boxBody = this.physicsBodies.get(this.group);
+        if (boxBody) {
+            // 获取世界坐标
+            const worldPosition = this.group.getWorldPosition(new THREE.Vector3());
+            const worldQuaternion = this.group.getWorldQuaternion(new THREE.Quaternion());
+
+            // 更新物理体位置和旋转
+            boxBody.position.set(worldPosition.x, worldPosition.y, worldPosition.z);
+            boxBody.quaternion.set(worldQuaternion.x, worldQuaternion.y, worldQuaternion.z, worldQuaternion.w);
+        }
     }
 
     // 全结构更新方法
@@ -116,6 +271,11 @@ export default class TurnoverBox {
 
         // 重新初始化结构
         this._initStructure();
+        
+        // 如果启用了物理，重新创建物理体
+        if (this.physicsEnabled && this.physics) {
+            this.initPhysics();
+        }
     }
 
     // 移除全部组件
@@ -218,7 +378,11 @@ export default class TurnoverBox {
         return gsap.to(this, {
             positionX: targetX,
             duration: duration,
-            ease: ease
+            ease: ease,
+            onUpdate: () => {
+                // 同步物理体位置和旋转
+                this._syncPhysicsBody();
+            }
         })
     }
 
@@ -227,7 +391,11 @@ export default class TurnoverBox {
         return gsap.to(this, {
             positionZ: targetZ,
             duration: duration,
-            ease: ease
+            ease: ease,
+            onUpdate: () => {
+                // 同步物理体位置和旋转
+                this._syncPhysicsBody();
+            }
         })
     }
 

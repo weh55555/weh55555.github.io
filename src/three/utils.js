@@ -545,7 +545,7 @@ export default class Utils {
     }
   }
   // 加载json数据中的设备
-  async loadShelfFromJSON(scene, jsonConfig, draggableObjects = null) {
+  async loadShelfFromJSON(physics, scene, jsonConfig, draggableObjects = null) {
     const loadedObjects = [];// 用于存储成功加载的对象，方便调试或后续处理
 
     for (const element of jsonConfig) {
@@ -581,6 +581,8 @@ export default class Utils {
           rollerConveyor.group.rotation.set(...element.rotation);
           rollerConveyor.group.scale.set(...element.scale);
           rollerConveyor.group.__equipmentInstance = rollerConveyor;
+          rollerConveyor.setPhysics(physics);
+          rollerConveyor.initPhysics();
           loadedDevice = rollerConveyor;
 
           if (element.hiddenGuardrailRanges && element.hiddenGuardrailRanges.length > 0) {

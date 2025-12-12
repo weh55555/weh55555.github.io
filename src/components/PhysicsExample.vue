@@ -22,6 +22,8 @@ import rollerConveyors from "../three/equipment/rollerConveyor";
 import scene from '../three/scene';
 import camera from '../three/camera';
 import Utils from '../three/utils';
+import turnoverBox from "../three/equipment/turnoverBox";
+import gsap from 'gsap';
 
 const physics = ref(null);
 const boxes = ref([]);
@@ -74,6 +76,49 @@ function init() {
   rollerConveyor.setPhysics(physics.value);
   rollerConveyor.initPhysics();
   
+  // 增加滚筒转速以便观察效果
+  // rollerConveyor.drumSpeed = 0.02;
+
+  // // 添加一个立方体到输送线上进行测试
+  // const boxGeometry = markRaw(new THREE.BoxGeometry(1, 1, 1));
+  // const boxMaterial = markRaw(new THREE.MeshStandardMaterial({ color: 0xff0000 }));
+  // const testBox = markRaw(new THREE.Mesh(boxGeometry, boxMaterial));
+  // // 将立方体放置在输送线的中心位置
+  // testBox.position.set(0, 1.5, 0);
+  // scene.add(testBox);
+  
+  // // 创建立方体的物理体
+  // const testBoxBody = markRaw(physics.value.createBoxBody(markRaw(new THREE.Vector3(0.5, 0.5, 0.5)), {
+  //   mass: 1, // 动态物体
+  //   friction: 0.8, // 增加摩擦力以更好地与滚筒接触
+  //   restitution: 0.2
+  // }));
+  // testBoxBody.position.copy(testBox.position);
+  
+  // // 将立方体添加到物理世界
+  // physics.value.addBody(testBoxBody, testBox);
+  // boxes.value.push({ mesh: testBox, body: testBoxBody });
+  
+  // 添加料箱作为额外测试
+  const turnoverBoxInstance = markRaw(new turnoverBox(scene));
+  turnoverBoxInstance.group.position.set(5, 0, 5);
+  scene.add(turnoverBoxInstance.group);
+  // 设置物理引擎并初始化物理体
+  turnoverBoxInstance.setPhysics(physics.value);
+  turnoverBoxInstance.initPhysics();
+  
+  // 将料箱实例存储起来，以便在update函数中使用
+  boxes.value.push(turnoverBoxInstance);
+  
+  // 为料箱添加一个简单的动画，以便观察物理体是否跟随移动
+  gsap.to(turnoverBoxInstance.group.position, {
+    x: 10,
+    duration: 5,
+    repeat: -1,
+    yoyo: true,
+    ease: "power2.inOut"
+  });
+  
   // 启动物理模拟
   physics.value.start(() => {
     // 物理更新后的回调
@@ -114,25 +159,27 @@ function addLights() {
 }
 
 function createEnvironment() {
-  // // 创建地面
-  // const groundGeometry = markRaw(new THREE.PlaneGeometry(20, 20));
-  // const groundMaterial = markRaw(new THREE.MeshStandardMaterial({ color: 0x808080 }));
-  // const ground = markRaw(new THREE.Mesh(groundGeometry, groundMaterial));
-  // ground.rotation.x = -Math.PI / 2;
-  // ground.receiveShadow = true;
-  // scene.add(ground);
+  // 创建地面
+  const groundGeometry = markRaw(new THREE.PlaneGeometry(20, 20));
+  const groundMaterial = markRaw(new THREE.MeshStandardMaterial({ color: 0x808080 }));
+  const ground = markRaw(new THREE.Mesh(groundGeometry, groundMaterial));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.5;
+  ground.receiveShadow = true;
+  scene.add(ground);
   
-  // // 创建地面的物理体
-  // const groundBody = markRaw(physics.value.createPlaneBody({
-  //   mass: 0, // 静态物体
-  //   material: new THREE.MeshStandardMaterial({ color: 0x808080 })
-  // }));
+  // 创建地面的物理体
+  const groundBody = markRaw(physics.value.createPlaneBody({
+    mass: 0, // 静态物体
+    material: new THREE.MeshStandardMaterial({ color: 0x808080 })
+  }));
   
-  // // 设置地面的旋转（与Three.js对象一致）
-  // groundBody.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+  // 设置地面的旋转（与Three.js对象一致）
+  groundBody.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+  groundBody.position.copy(ground.position);
   
-  // // 将地面添加到物理世界
-  // physics.value.addBody(groundBody, ground);
+  // 将地面添加到物理世界
+  physics.value.addBody(groundBody, ground);
 }
 
 function createPhysicsObjects() {
@@ -281,7 +328,12 @@ function togglePause() {
 }
 
 function update() {
-  // 更新逻辑
+  // 更新料箱的物理体位置和旋转
+  boxes.value.forEach(box => {
+    if (box.update) {
+      box.update();
+    }
+  });
 }
 
 function handleResize() {

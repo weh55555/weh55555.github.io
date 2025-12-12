@@ -111,8 +111,8 @@ class Physics {
       this.threeObjectToBody.set(threeObject, body);
       this.bodyToThreeObject.set(body, threeObject);
       
-      // 同步初始位置和旋转
-      this.syncThreeToBody(threeObject, body);
+      // 注释掉同步初始位置和旋转，避免覆盖手动设置的位置
+      // this.syncThreeToBody(threeObject, body);
       
       // 添加到映射数组，以便遍历
       this.bodyThreePairs.push({ body, threeObject });
@@ -178,12 +178,17 @@ class Physics {
   // 同步Three.js对象到物理体
   syncThreeToBody(threeObject, body) {
     if (threeObject && body) {
-      // 同步位置
-      body.position.copy(threeObject.position);
+      // 确保更新矩阵世界
+      threeObject.updateMatrixWorld(true);
       
-      // 同步旋转
+      // 使用世界坐标同步位置
+      const worldPosition = threeObject.getWorldPosition(new THREE.Vector3());
+      body.position.copy(worldPosition);
+      
+      // 使用世界坐标同步旋转
       if (threeObject.quaternion) {
-        body.quaternion.copy(threeObject.quaternion);
+        const worldQuaternion = threeObject.getWorldQuaternion(new THREE.Quaternion());
+        body.quaternion.copy(worldQuaternion);
       }
     }
   }

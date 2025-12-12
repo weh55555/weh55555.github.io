@@ -36,7 +36,7 @@ export default class rollerConveyor extends BaseEquipment {
         this.drumRadius = 0.4;// 滚筒半径
         this.drumLength = this.conveyorWidth;// 滚筒长度
         this.drumInterval = 0.2;//滚筒间隔
-        this.drumSpeed = 0.01; // 滚筒转速
+        this.drumSpeed = 0.1; // 滚筒转速
 
         this.bracketlength = 0.4;// 垂直支架长度
         this.bracketWidth = 0.2;// 垂直支架宽度
@@ -252,6 +252,8 @@ export default class rollerConveyor extends BaseEquipment {
         this.group.name = "rollerConveyor";
 
         this.scene.add(this.group);
+
+        // this._updateDrumRotation()
     }
 
     // 在线修改方法
@@ -457,8 +459,16 @@ export default class rollerConveyor extends BaseEquipment {
 
     // 根据转速更新滚筒的旋转
     _updateDrumRotation() {
-        this.parts.drums.children.forEach(drum => {
-            drum.rotation.x += this.drumSpeed;
+        this.parts.drums.children.forEach((drum, index) => {
+            if (this.drumBodies && this.drumBodies[index]) {
+                const drumBody = this.drumBodies[index];
+                
+                // 更新物理体的角速度，而不是直接设置旋转
+                drumBody.angularVelocity.set(0, this.drumSpeed * 100, 0); // 放大速度值以产生明显效果，使用Y轴作为旋转轴
+                
+                // 从物理体同步旋转到3D模型（因为现在物理体驱动旋转）
+                drum.quaternion.copy(drumBody.quaternion);
+            }
         });
     }
 
@@ -692,17 +702,34 @@ export default class rollerConveyor extends BaseEquipment {
         this.drumBodies = [];
 
         this.parts.drums.children.forEach(drum => {
-            // 创建滚筒物理体
+            // 创建滚筒物理体 - 使用小质量使其成为动态物理体，但不受重力影响
             const drumBody = this.physics.createCylinderBody(
                 this.drumRadius, 
                 this.drumRadius, 
                 this.drumLength, 
                 16, 
-                { mass: 0, position: drum.position.clone() }
+                { 
+                    mass: 0, // 小质量使其成为动态物体
+                    position: drum.position.clone(),
+                    // 设置高摩擦力，低弹性
+                    friction: 1.5, // 增加摩擦力以更好地推动物体
+                    restitution: 0.1,
+                    linearDamping: 10, // 高线性阻尼防止滚筒移动
+                    angularDamping: 0.5, // 适度角阻尼使旋转更平滑
+                    allowSleep: false // 防止滚筒休眠
+                }
             );
 
-            // 同步旋转
-            drumBody.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+            // 关闭滚筒的重力影响
+            drumBody.allowGravity = false;
+
+            // 同步3D模型的旋转到物理体
+            drum.updateMatrixWorld(true);
+            const worldQuaternion = drum.getWorldQuaternion(new THREE.Quaternion());
+            drumBody.quaternion.copy(worldQuaternion);
+
+            // 设置滚筒的初始角速度（根据drumSpeed）
+            drumBody.angularVelocity.set(0, this.drumSpeed * 100, 0); // 放大速度值以产生明显效果，使用Y轴作为旋转轴
 
             this.physics.addBody(drumBody, drum);
             this.physicsBodies.set(drum, drumBody);
@@ -787,7 +814,6 @@ export default class rollerConveyor extends BaseEquipment {
             const box3 = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position);
             const size = new THREE.Vector3();
             box3.getSize(size);
-            console.log(liftTransfer.position)
 
             // 创建静态物理体
             const liftTransferBody = this.physics.createBoxBody(
