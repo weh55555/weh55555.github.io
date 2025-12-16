@@ -1,7 +1,7 @@
 <template>
   <button @click="toCube">正方体</button>
   <br>
-  <button @click="toArtifact">工具</button>
+  <button @click="toGuardrail">护栏</button>
   <br>
   <button @click="toTurnoverBox">周转箱</button>
   <br>
@@ -11,15 +11,11 @@
   <br>
   <button @click="toShelves">单深位立库货架</button>
   <br>
-  <button @click="toCombo">堆垛机和立库货架组合</button>
-  <br>
   <button @click="toRollerConveyor">滚筒输送线</button>
   <br>
   <button @click="toCurvedRollerConveyor">拐弯滚筒输送线</button>
   <br>
   <button @click="toRoboticArm">机械臂</button>
-  <br>
-  <button @click="toWarehouse01">1号仓库</button>
   <br>
   <button @click="toWarehouse02">监控方案设计</button>
   <br>
@@ -33,8 +29,8 @@ const router = useRouter()
 const toCube = () => {
   router.push('/cube');
 }
-function toArtifact() {
-  router.push('/artifact');
+function toGuardrail() {
+  router.push('/guardrail');
 }
 function toTurnoverBox() {
   router.push('/turnoverBox');
@@ -45,17 +41,11 @@ function toStackerMachine() {
 function toShelves() {
   router.push('/shelves');
 }
-function toCombo() {
-  router.push('/Combo');
-}
 function toRollerConveyor() {
   router.push('/rollerConveyor');
 }
 function toCurvedRollerConveyor() {
   router.push('/curvedRollerConveyor');
-}
-function toWarehouse01() {
-  router.push('/warehouse01');
 }
 function toWarehouse02() {
   router.push('/three.js/warehouse02');

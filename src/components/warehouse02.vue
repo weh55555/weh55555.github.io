@@ -6,8 +6,6 @@
             <!-- 第一列，包含一个垂直分割器，分为两行 -->
             <el-splitter-panel size="20%" :min="200">
                 <el-splitter layout="vertical" lazy>
-
-
                     <!-- 第一行 -->
                     <el-splitter-panel size="50%">
                         <div class="demo-panel">
@@ -15,7 +13,6 @@
                                 draggable @node-drag-start="onDragStart" />
                         </div>
                     </el-splitter-panel>
-
 
 
                     <!-- 第二行 -->
@@ -153,6 +150,58 @@
                                     </div>
                                 </div>
                             </div>
+                            <div class="equipment" v-show="visible.guardrail">
+                                <div>
+                                    <h2>护栏</h2>
+                                </div>
+                                <span class="demonstration">下护栏高度</span>
+                                <div>
+                                    <el-slider v-model="guardrail.lowerColumnHeight" :min="1" :max="6" :step="0.5" show-input
+                                        size="small" @input="changeGuardrailParam" />
+                                </div>
+                                <span class="demonstration">上护栏高度</span>
+                                <div>
+                                    <el-slider v-model="guardrail.upperColumnHeight" :min="5" :max="20" :step="0.5" show-input
+                                        size="small" @input="changeGuardrailParam" />
+                                </div>
+                                <span class="demonstration">护栏宽度</span>
+                                <div>
+                                    <el-slider v-model="guardrail.guardrailWidth" :min="3" :max="15" :step="0.5" show-input
+                                        size="small" @input="changeGuardrailParam" />
+                                </div>
+                                <span class="demonstration">护栏角度</span>
+                                <div>
+                                    <el-slider v-model="guardrail.guardrailAngle" :min="0" :max="360" :step="1" show-input
+                                        size="small" @input="changeGuardrailParam" />
+                                </div>
+                                <span class="demonstration">护栏颜色</span>
+                                <div>
+                                    <el-color-picker v-model="guardrail.guardrailColor" :predefine="predefineColors"
+                                        color-format="hex" @change="changeGuardrailParam" />
+                                </div>
+
+                            </div>
+                            <div class="container" v-show="visible.carton">
+                                <div>
+                                    <h2>纸箱</h2>
+                                </div>
+                                <div class="demonstration">纸箱长度</div>
+                                <div>
+                                    <el-slider v-model="carton.length" :min="1" :max="10" :step="0.5" show-input
+                                        size="small" @input="changeCartonParam" />
+                                </div>
+                                <div class="demonstration">纸箱宽度</div>
+                                <div>
+                                    <el-slider v-model="carton.width" :min="1" :max="10" :step="0.5" show-input
+                                        size="small" @input="changeCartonParam" />
+                                </div>
+                                <div class="demonstration">纸箱高度</div>
+                                <div>
+                                    <el-slider v-model="carton.height" :min="1" :max="6" :step="0.5" show-input
+                                        size="small" @input="changeCartonParam" />
+                                </div>
+
+                            </div>
                             <div class="container" v-show="visible.turnoverBox">
                                 <div>
                                     <h2>周转箱</h2>
@@ -160,27 +209,27 @@
                                 <span class="demonstration">周转箱高度</span>
                                 <div>
                                     <el-slider v-model="turnoverBox.height" :min="1" :max="6" :step="0.5" show-input
-                                        size="small" @input="changeTurnoverBoxHeight" />
+                                        size="small" @input="changeTurnoverBoxParam" />
                                 </div>
                                 <span class="demonstration">周转箱长度</span>
                                 <div>
                                     <el-slider v-model="turnoverBox.length" :min="1" :max="10" :step="0.5" show-input
-                                        size="small" @input="changeTurnoverBoxLength" />
+                                        size="small" @input="changeTurnoverBoxParam" />
                                 </div>
                                 <span class="demonstration">周转箱宽度</span>
                                 <div>
                                     <el-slider v-model="turnoverBox.width" :min="1" :max="10" :step="0.5" show-input
-                                        size="small" @input="changeTurnoverBoxWidth" />
+                                        size="small" @input="changeTurnoverBoxParam" />
                                 </div>
                                 <span class="demonstration">周转箱角度</span>
                                 <div>
                                     <el-slider v-model="turnoverBox.angle" :min="0" :max="360" :step="90" show-input
-                                        size="small" @input="changeTurnoverBoxAngle" />
+                                        size="small" @input="changeTurnoverBoxParam" />
                                 </div>
                                 <span class="demonstration">周转箱颜色</span>
                                 <div>
                                     <el-color-picker v-model="turnoverBox.color" :predefine="predefineColors"
-                                        color-format="hex" @change="changeTurnoverBoxColor" />
+                                        color-format="hex" @change="changeTurnoverBoxParam" />
                                 </div>
                             </div>
                             <div class="container" v-show="visible.pallet">
@@ -188,22 +237,22 @@
                                 <span class="demonstration">托盘长度</span>
                                 <div>
                                     <el-slider v-model="pallet.length" :min="1" :max="20" :step="0.5" show-input
-                                        size="small" @input="changePalletLength" />
+                                        size="small" @input="changePalletParam" />
                                 </div>
                                 <span class="demonstration">托盘宽度</span>
                                 <div>
                                     <el-slider v-model="pallet.width" :min="1" :max="20" :step="0.5" show-input
-                                        size="small" @input="changePalletWidth" />
+                                        size="small" @input="changePalletParam" />
                                 </div>
                                 <span class="demonstration">托盘高度</span>
                                 <div>
                                     <el-slider v-model="pallet.height" :min="1" :max="2" :step="0.1" show-input
-                                        size="small" @input="changePalletHeight" />
+                                        size="small" @input="changePalletParam" />
                                 </div>
                                 <span class="demonstration">托盘角度</span>
                                 <div>
                                     <el-slider v-model="pallet.angle" :min="0" :max="360" :step="1" show-input
-                                        size="small" @input="changePalletAngle" />
+                                        size="small" @input="changePalletParam" />
                                 </div>
                                 <span class="demonstration">托盘材质</span>
                                 <el-select v-model="pallet.material" placeholder="Select" style="width: 120px" @change="changePalletMaterial" >
@@ -218,34 +267,34 @@
                                 <span class="demonstration">堆垛机高度</span>
                                 <div>
                                     <el-slider v-model="liftingStacker.height" :min="5" :max="50" :step="1" show-input
-                                        size="small" @input="changeLiftingStackerHeight" />
+                                        size="small" @input="changeLiftingStackerParam" />
                                 </div>
                                 <span class="demonstration">导轨长度</span>
                                 <div>
                                     <el-slider v-model="liftingStacker.length" :min="5" :max="30" :step="1" show-input
-                                        size="small" @input="changeLiftingStackerLength" />
+                                        size="small" @input="changeLiftingStackerParam" />
                                 </div>
                                 <span class="demonstration">载货台长度</span>
                                 <div>
                                     <el-slider v-model="liftingStacker.platformLength" :min="5" :max="8" :step="0.5"
-                                        show-input size="small" @input="changeLiftingStackerPlatformLength" />
+                                        show-input size="small" @input="changeLiftingStackerParam" />
                                 </div>
                                 <span class="demonstration">载货台宽度</span>
                                 <div>
                                     <el-slider v-model="liftingStacker.platformWidth" :min="0.01" :max="0.2"
                                         :step="0.01" show-input size="small"
-                                        @input="changeLiftingStackerPlatformWidth" />
+                                        @input="changeLiftingStackerParam" />
                                 </div>
                                 <span class="demonstration">货叉伸缩长度</span>
                                 <div>
                                     <el-slider v-model="liftingStacker.forkExtensionLength" :min="0" :max="5"
                                         :step="0.1" show-input size="small"
-                                        @input="changeLiftingStackerForkExtensionLength" />
+                                        @input="changeLiftingStackerParam" />
                                 </div>
                                 <span class="demonstration">堆垛机角度</span>
                                 <div>
                                     <el-slider v-model="liftingStacker.stackerAngle" :min="0" :max="360" :step="1"
-                                        show-input size="small" @input="changeLiftingStackerStackerAngle" />
+                                        show-input size="small" @input="changeLiftingStackerParam" />
                                 </div>
 
                             </div>
@@ -256,42 +305,42 @@
                                 <span class="demonstration">库位高度</span>
                                 <div>
                                     <el-slider v-model="singleDeepShelf.height" :min="3" :max="10" :step="1" show-input
-                                        size="small" @input="changeSingleDeepShelfHeight" />
+                                        size="small" @input="changeSingleDeepShelfParam" />
                                 </div>
                                 <span class="demonstration">库位长度</span>
                                 <div>
                                     <el-slider v-model="singleDeepShelf.length" :min="2" :max="10" :step="1" show-input
-                                        size="small" @input="changeSingleDeepShelfLength" />
+                                        size="small" @input="changeSingleDeepShelfParam" />
                                 </div>
                                 <span class="demonstration">库位宽度</span>
                                 <div>
                                     <el-slider v-model="singleDeepShelf.width" :min="2" :max="10" :step="1" show-input
-                                        size="small" @input="changeSingleDeepShelfWidth" />
+                                        size="small" @input="changeSingleDeepShelfParam" />
                                 </div>
                                 <span class="demonstration">库位层数</span>
                                 <div>
                                     <el-slider v-model="singleDeepShelf.level" :min="1" :max="20" :step="1" show-input
-                                        size="small" @input="changeSingleDeepShelfLevel" />
+                                        size="small" @input="changeSingleDeepShelfParam" />
                                 </div>
                                 <span class="demonstration">库位列数</span>
                                 <div>
                                     <el-slider v-model="singleDeepShelf.column" :min="1" :max="25" :step="1" show-input
-                                        size="small" @input="changeSingleDeepShelfColumn" />
+                                        size="small" @input="changeSingleDeepShelfParam" />
                                 </div>
                                 <span class="demonstration">库位深度</span>
                                 <div>
                                     <el-slider v-model="singleDeepShelf.depth" :min="1" :max="25" :step="1" show-input
-                                        size="small" @input="changeSingleDeepShelfDepth" />
+                                        size="small" @input="changeSingleDeepShelfParam" />
                                 </div>
                                 <span class="demonstration">巷道间距</span>
                                 <div>
                                     <el-slider v-model="singleDeepShelf.aisleInterval" :min="1" :max="25" :step="1"
-                                        show-input size="small" @input="changeSingleDeepShelfAisleInterval" />
+                                        show-input size="small" @input="changeSingleDeepShelfParam" />
                                 </div>
                                 <span class="demonstration">库位角度</span>
                                 <div>
                                     <el-slider v-model="singleDeepShelf.singleDeepShelfAngle" :min="0" :max="360"
-                                        :step="90" show-input size="small" @input="changeSingleDeepShelfAngle" />
+                                        :step="90" show-input size="small" @input="changeSingleDeepShelfParam" />
                                 </div>
                             </div>
                             <div class="equipment" v-show="visible.rollerConveyor">
@@ -304,47 +353,47 @@
                                 </div>
                                 <div>
                                     <span class="demonstration">显示输送线顶升移栽</span>
-                                    <el-switch v-model="rollerConveyor.liftTransferFlag" @change="showLiftTransfer" />
+                                    <el-switch v-model="rollerConveyor.liftTransferFlag" @change="changeRollerConveyorParam" />
                                 </div>
                                 <span class="demonstration" v-show="rollerConveyor.liftTransferFlag">顶升移栽数量</span>
                                 <div v-show="rollerConveyor.liftTransferFlag">
                                     <el-slider v-model="rollerConveyor.liftTransferNum" :min="2" :max="5" :step="1" show-input
-                                        size="small" @input="changeRollerConveyorLiftTransferNum" />
+                                        size="small" @input="changeRollerConveyorParam" />
                                 </div>
                                 <span class="demonstration" v-show="rollerConveyor.liftTransferFlag" >顶升移栽位置</span>
                                 <div v-show="rollerConveyor.liftTransferFlag">
                                     <el-slider v-model="rollerConveyor.liftTransferSequence" :min="0" :max="20" :step="1" show-input
-                                        size="small" @input="changeRollerConveyorLiftTransferSequence" />
+                                        size="small" @input="changeRollerConveyorParam" />
                                 </div>
                                 <span class="demonstration">输送线长度</span>
                                 <div>
                                     <el-slider v-model="rollerConveyor.length" :min="4" :max="24" :step="1" show-input
-                                        size="small" @input="changeRollerConveyorLength" />
+                                        size="small" @input="changeRollerConveyorParam" />
                                 </div>
                                 <span class="demonstration">输送线宽度</span>
                                 <div>
                                     <el-slider v-model="rollerConveyor.width" :min="2" :max="8" :step="1" show-input
-                                        size="small" @input="changeRollerConveyorWidth" />
+                                        size="small" @input="changeRollerConveyorParam" />
                                 </div>
                                 <span class="demonstration">输送线高度</span>
                                 <div>
                                     <el-slider v-model="rollerConveyor.height" :min="2" :max="8" :step="1" show-input
-                                        size="small" @input="changeRollerConveyorHeight" />
+                                        size="small" @input="changeRollerConveyorParam" />
                                 </div>
                                 <span class="demonstration">输送线角度</span>
                                 <div>
                                     <el-slider v-model="rollerConveyor.angle" :min="0" :max="360" :step="1" show-input
-                                        size="small" @input="changeRollerConveyorAngle" />
+                                        size="small" @input="changeRollerConveyorParam" />
                                 </div>
                                 <span class="demonstration">滚筒半径</span>
                                 <div>
                                     <el-slider v-model="rollerConveyor.drumRadius" :min="0.2" :max="0.5" :step="0.02"
-                                        show-input size="small" @input="changeRollerConveyorDrumRadius" />
+                                        show-input size="small" @input="changeRollerConveyorParam" />
                                 </div>
                                 <span class="demonstration">护栏颜色</span>
                                 <div>
                                     <el-color-picker v-model="rollerConveyor.guardrailColor" :predefine="predefineColors"
-                                        color-format="hex" @change="changeRollerConveyorGuardrailColor" />
+                                        color-format="hex" @change="changeRollerConveyorParam" />
                                 </div>
                                 <div>
                                     <span class="demonstration">输送线护栏</span>
@@ -385,38 +434,38 @@
                                 <span class="demonstration">转弯半径</span>
                                 <div>
                                     <el-slider v-model="curvedRollerConveyor.curveRadius" :min="4" :max="24" :step="1"
-                                        show-input size="small" @input="changeCurvedRollerConveyorCurveRadius" />
+                                        show-input size="small" @input="changeCurvedRollerConveyorCurveParam" />
                                 </div>
                                 <span class="demonstration">转弯角度</span>
                                 <div>
                                     <el-slider v-model="curvedRollerConveyor.curveAngle" :min="20" :max="360" :step="1"
-                                        show-input size="small" @input="changeCurvedRollerConveyorCurveAngle" />
+                                        show-input size="small" @input="changeCurvedRollerConveyorCurveParam" />
                                 </div>
                                 <span class="demonstration">输送线宽度</span>
                                 <div>
                                     <el-slider v-model="curvedRollerConveyor.width" :min="2" :max="8" :step="1"
-                                        show-input size="small" @input="changeCurvedRollerConveyorWidth" />
+                                        show-input size="small" @input="changeCurvedRollerConveyorCurveParam" />
                                 </div>
                                 <span class="demonstration">输送线高度</span>
                                 <div>
                                     <el-slider v-model="curvedRollerConveyor.height" :min="2" :max="8" :step="1"
-                                        show-input size="small" @input="changeCurvedRollerConveyorHeight" />
+                                        show-input size="small" @input="changeCurvedRollerConveyorCurveParam" />
                                 </div>
                                 <span class="demonstration">输送线角度</span>
                                 <div>
                                     <el-slider v-model="curvedRollerConveyor.angle" :min="0" :max="360" :step="1"
-                                        show-input size="small" @input="changeCurvedRollerConveyorAngle" />
+                                        show-input size="small" @input="changeCurvedRollerConveyorCurveParam" />
                                 </div>
                                 <span class="demonstration">滚筒半径</span>
                                 <div>
                                     <el-slider v-model="curvedRollerConveyor.drumRadius" :min="0.2" :max="0.5"
                                         :step="0.02" show-input size="small"
-                                        @input="changeCurvedRollerConveyorDrumRadius" />
+                                        @input="changeCurvedRollerConveyorCurveParam" />
                                 </div>
                                 <span class="demonstration">护栏颜色</span>
                                 <div>
                                     <el-color-picker v-model="curvedRollerConveyor.guardrailColor" :predefine="predefineColors"
-                                        color-format="hex" @change="changeCurvedRollerConveyorGuardrailColor" />
+                                        color-format="hex" @change="changeCurvedRollerConveyorCurveParam" />
                                 </div>
                             </div>
                             <div class="equipment" v-show="visible.roboticArm">
@@ -446,8 +495,6 @@
                     </el-splitter-panel>
                 </el-splitter>
             </el-splitter-panel>
-
-
 
 
             <!-- 第二列 -->
@@ -553,7 +600,9 @@ import CurvedRollerConveyor from '@/three/equipment/curvedRollerConveyor';
 import TurnoverBox from '@/three/equipment/turnoverBox';
 import Pallet from '@/three/equipment/pallet';
 import ContainerManager from '@/three/manger/containerManager';
+import Carton from '@/three/equipment/carton';
 import RoboticArm from '@/three/equipment/roboticArm';
+import Guardrail from '@/three/equipment/guardrail';
 import { setContainerManager } from '@/three/webSocket/handlers';
 import { getDeviceById, unregisterDevice } from '@/three/manger/equipmentManager';
 import { getShelfById, unregisterShelf } from '@/three/manger/shelfManager';
@@ -568,11 +617,18 @@ const data = [
         ],
     },
     {
-        label: '设备列表',
+        label: '组件列表',
         children: [
+            {
+                label: '护栏',
+                children: [
+                    { label: '护栏', type: 'guardrail', isLeaf: true },
+                ]
+            },
             {
                 label: '容器',
                 children: [
+                    { label: '纸箱', type: 'carton', isLeaf: true },
                     { label: '周转箱', type: 'turnoverBox', isLeaf: true },
                     { label: '托盘', type: 'pallet', isLeaf: true },
                 ]
@@ -604,12 +660,6 @@ const data = [
             },
         ],
     }
-];
-const equipmentList = [
-    { name: '提升式堆垛机', type: 'liftingStacker', icon: '/assets/icons/stacker.png' },
-    { name: '单深位库位', type: 'singleDeepShelf', icon: '/assets/icons/singleDeepShelf.png' },
-    { name: '输送线', type: 'rollerConveyor', icon: '/assets/icons/rollerConveyor.png' },
-    { name: '拐弯输送线', type: 'curvedRollerConveyor', icon: '/assets/icons/curvedRollerConveyor.png' },
 ];
 // 对话框相关状态
 const dialogVisible = ref(false);
@@ -656,6 +706,19 @@ const environment = reactive({
         },
         showLights: true
     }
+})
+const guardrail = reactive({
+    lowerColumnHeight: 2,// 下列高度
+    upperColumnHeight: 11,// 上列高度
+    guardrailWidth: 15,// 护栏宽度
+    guardrailAngle: 0,// 护栏角度
+    guardrailColor: '#E6E8FA',// 护栏颜色
+})
+const carton = reactive({
+    width: 0,// 纸箱宽度
+    height: 0,// 纸箱高度
+    length: 0,// 纸箱长度
+    angle: 0,// 纸箱角度
 })
 const turnoverBox = reactive({
     width: 0,// 周转箱宽度
@@ -724,6 +787,8 @@ const visible = reactive({
     globalSetting: true,
     view: false,
     environment: false,
+    guardrail: false,
+    carton: false,
     turnoverBox: false,
     pallet: false,
     liftingStacker: false,
@@ -886,7 +951,6 @@ const onDrop = (event) => {
         }
     }
 };
-let i = 1;
 
 // 键盘控制
 const handleKeyDown = (event) => {
@@ -1099,6 +1163,25 @@ function selectEquipment(group) {
 
     // 显示对应面板并同步设备属性值
     switch (equipmentType) {
+        case 'carton':
+            // 同步纸箱的属性值
+            if (currentEquipment instanceof Carton) {
+                carton.length = currentEquipment.cartonLength;
+                carton.width = currentEquipment.cartonWidth;
+                carton.height = currentEquipment.cartonHeight;
+            }
+            visible.carton = true;
+            break;
+        case 'guardrail':
+            // 同步护栏的属性值
+            if (currentEquipment instanceof Guardrail) {
+                guardrail.lowerColumnHeight = currentEquipment.lowerColumnHeight;
+                guardrail.upperColumnHeight = currentEquipment.upperColumnHeight;
+                guardrail.guardrailWidth = currentEquipment.guardrailWidth;
+                guardrail.guardrailAngle = currentEquipment.guardrailAngle;
+            }
+            visible.guardrail = true;
+            break;
         case 'turnoverBox':
             // 同步周转箱的属性值
             if (currentEquipment instanceof TurnoverBox) {
@@ -1332,6 +1415,7 @@ const copyEquipment = () => {
         },
     })
 }
+
 function closeContextMenu() {
     popOver.contextMenuVisible = false;
 
@@ -1362,12 +1446,18 @@ function openEquipmentDetailDialogForm() {
 const addEquipmentToScene = (type, position) => {
     let equipment;
     switch (type) {
-        case 'pallet':
-            equipment = new Pallet(scene);
+        case 'guardrail':
+            equipment = new Guardrail(scene);
+            break;
+        case 'carton':
+            equipment = new Carton(scene);
             break;
         case 'turnoverBox':
             equipment = new TurnoverBox(scene);
             break
+        case 'pallet':
+            equipment = new Pallet(scene);
+            break;
         case 'liftingStacker':
             equipment = new LiftingStacker(scene);
             break;
@@ -1418,6 +1508,12 @@ const handleNodeClick = (node) => {
         }
         if (node.type === 'environment') {
             visible.environment = true;
+        }
+        if (node.type === 'guardrail') {
+            visible.guardrail = true;
+        }
+        if (node.type === 'carton') {
+            visible.carton = true;
         }
         if (node.type === 'turnoverBox') {
             visible.turnoverBox = true;
@@ -2023,11 +2119,7 @@ function toggleFirstPersonView() {
         });
     }
 }
-/****** 视角设置方法 ******/
 
-
-
-/****** 环境设置方法 ******/
 // 修改背景颜色
 function changeBackgroundColor() {
     utils.changeBackgroundColor(environment.backgroundColor);
@@ -2057,75 +2149,47 @@ function changeAxesHelper() {
 function changeGridHelper() {
     utils.toggleGridHelper();
 }
-/****** 环境设置方法 ******/
 
-/****** 容器列表设置方法 ******/
+// 修改护栏参数
+function changeGuardrailParam() {
+    if (currentEquipment instanceof Guardrail) {
+        currentEquipment.lowerColumnHeight = guardrail.lowerColumnHeight; // 更新下列高度
+        currentEquipment.upperColumnHeight = guardrail.upperColumnHeight; // 更新上列高度
+        currentEquipment.guardrailWidth = guardrail.guardrailWidth; // 更新宽度
+        currentEquipment.guardrailAngle = guardrail.guardrailAngle; // 更新角度
+        currentEquipment.guardrailColor = guardrail.guardrailColor; // 更新颜色
+        currentEquipment.update(); // 调用 update 方法
+    }
+}
 
-/*** 周转箱 ***/
-// 修改周转箱高度
-function changeTurnoverBoxHeight() {
+// 修改纸箱参数
+function changeCartonParam() {
+    if (currentEquipment instanceof Carton) {
+        currentEquipment.cartonLength = carton.length; // 更新长度
+        currentEquipment.cartonWidth = carton.width; // 更新宽度
+        currentEquipment.cartonHeight = carton.height; // 更新高度
+        currentEquipment.update(); // 调用 update 方法
+    }
+}
+
+// 修改周转箱参数
+function changeTurnoverBoxParam() {
     if (currentEquipment instanceof TurnoverBox) {
         currentEquipment.boxHeight = turnoverBox.height; // 更新高度
-        console.log(currentEquipment.boxHeight)
-        currentEquipment.update(); // 调用 update 方法
-    }
-}
-// 修改周转箱长度
-function changeTurnoverBoxLength() {
-    if (currentEquipment instanceof TurnoverBox) {
         currentEquipment.boxLength = turnoverBox.length; // 更新长度
-        currentEquipment.update(); // 调用 update 方法
-    }
-}
-// 修改周转箱宽度
-function changeTurnoverBoxWidth() {
-    if (currentEquipment instanceof TurnoverBox) {
         currentEquipment.boxWidth = turnoverBox.width; // 更新宽度
-        currentEquipment.update(); // 调用 update 方法
-    }
-}
-// 修改周转箱角度
-function changeTurnoverBoxAngle() {
-    if (currentEquipment instanceof TurnoverBox) {
         currentEquipment.turnoverBoxAngle = turnoverBox.angle; // 更新角度
-        currentEquipment.update(); // 调用 update 方法
-    }
-}
-// 修改周转箱颜色
-function changeTurnoverBoxColor() {
-    if (currentEquipment instanceof TurnoverBox) {
         currentEquipment.turnoverBoxColor = turnoverBox.color; // 更新颜色
         currentEquipment.update(); // 调用 update 方法
     }
 }
 
-// 修改托盘长度
-function changePalletLength() {
+// 修改托盘参数
+function changePalletParam() {
     if (currentEquipment instanceof Pallet) {
         currentEquipment.palletLength = pallet.length; // 更新长度
-        currentEquipment.update(); // 调用 update 方法
-    }
-}
-
-// 修改托盘宽度
-function changePalletWidth() {
-    if (currentEquipment instanceof Pallet) {
         currentEquipment.palletWidth = pallet.width; // 更新宽度
-        currentEquipment.update(); // 调用 update 方法
-    }
-}
-
-// 修改托盘高度
-function changePalletHeight() {
-    if (currentEquipment instanceof Pallet) {
         currentEquipment.palletHeight = pallet.height; // 更新高度
-        currentEquipment.update(); // 调用 update 方法
-    }
-}
-
-// 修改托盘角度
-function changePalletAngle() {
-    if (currentEquipment instanceof Pallet) {
         currentEquipment.palletAngle = pallet.angle; // 更新角度
         currentEquipment.update(); // 调用 update 方法
     }
@@ -2141,154 +2205,44 @@ function changePalletMaterial() {
         console.warn('Current equipment is not a Pallet.');
     }
 }
-/*** 周转箱 ***/
 
-/****** 设备列表设置方法 ******/
-
-
-/****** 设备列表设置方法 ******/
-
-/*** 单深位立库库位 ***/
-// 修改堆垛机高度
-function changeLiftingStackerHeight() {
-    if (currentEquipment instanceof LiftingStacker) {
-        currentEquipment.stackerHeight = liftingStacker.height; // 更新高度
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a LiftingStacker.');
-    }
-}
-// 修改导轨长度
-function changeLiftingStackerLength() {
+// 修改堆垛机参数
+function changeLiftingStackerParam() {
     if (currentEquipment instanceof LiftingStacker) {
         currentEquipment.railLength = liftingStacker.length; // 更新导轨长度
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a LiftingStacker.');
-    }
-}
-// 修改载货台长度
-function changeLiftingStackerPlatformLength() {
-    if (currentEquipment instanceof LiftingStacker) {
+        currentEquipment.stackerHeight = liftingStacker.height; // 更新高度
         currentEquipment.platformLength = liftingStacker.platformLength; // 更新载货台长度
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a LiftingStacker.');
-    }
-}
-// 修改载货台宽度
-function changeLiftingStackerPlatformWidth() {
-    if (currentEquipment instanceof LiftingStacker) {
         currentEquipment.platformWidth = liftingStacker.platformWidth; // 更新载货台宽度
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a LiftingStacker.');
-    }
-}
-// 修改货叉伸缩长度
-function changeLiftingStackerForkExtensionLength() {
-    if (currentEquipment instanceof LiftingStacker) {
         currentEquipment.forkExtensionLength = liftingStacker.forkExtensionLength; // 更新货叉伸缩长度
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a LiftingStacker.');
-    }
-}
-
-// 修改堆垛机角度
-function changeLiftingStackerStackerAngle() {
-    if (currentEquipment instanceof LiftingStacker) {
         currentEquipment.stackerAngle = liftingStacker.stackerAngle; // 更新堆垛机角度
         currentEquipment.update(); // 调用 update 方法
     } else {
         console.warn('Current equipment is not a LiftingStacker.');
     }
 }
-/*** 单深位立库库位 ***/
 
-/*** 单深位立库库位 ***/
-// 修改单深位立库库位高度
-function changeSingleDeepShelfHeight() {
+// 修改单深位立库库位参数
+function changeSingleDeepShelfParam() {
     if (currentEquipment instanceof SingleDeepShelf) {
         currentEquipment.storageHeight = singleDeepShelf.height; // 更新高度
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a SingleDeepShelf.');
-    }
-}
-
-// 修改单深位立库库位长度
-function changeSingleDeepShelfLength() {
-    if (currentEquipment instanceof SingleDeepShelf) {
         currentEquipment.storageLength = singleDeepShelf.length; // 更新长度
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a SingleDeepShelf.');
-    }
-}
-
-// 修改单深位立库库位宽度
-function changeSingleDeepShelfWidth() {
-    if (currentEquipment instanceof SingleDeepShelf) {
         currentEquipment.storageWidth = singleDeepShelf.width; // 更新深度
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a SingleDeepShelf.');
-    }
-}
-
-// 修改单深位立库库位层数
-function changeSingleDeepShelfLevel() {
-    if (currentEquipment instanceof SingleDeepShelf) {
         currentEquipment.storageLevel = singleDeepShelf.level; // 更新层数
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a SingleDeepShelf.');
-    }
-}
-// 修改单深位立库库位角度
-function changeSingleDeepShelfAngle() {
-    if (currentEquipment instanceof SingleDeepShelf) {
         currentEquipment.singleDeepShelfAngle = singleDeepShelf.singleDeepShelfAngle; // 更新角度
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a SingleDeepShelf.');
-    }
-}
-
-// 修改单深位立库库库位巷道间距
-function changeSingleDeepShelfAisleInterval() {
-    if (currentEquipment instanceof SingleDeepShelf) {
         currentEquipment.params.aisleInterval = singleDeepShelf.aisleInterval; // 更新间距
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a SingleDeepShelf.');
-    }
-}
-// 修改单深位立库库位列数
-function changeSingleDeepShelfColumn() {
-    if (currentEquipment instanceof SingleDeepShelf) {
         currentEquipment.params.shelvesColumn = singleDeepShelf.column; // 更新列数
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a SingleDeepShelf.');
-    }
-}
-function changeSingleDeepShelfDepth() {
-    if (currentEquipment instanceof SingleDeepShelf) {
         currentEquipment.params.shelvesDepth = singleDeepShelf.depth; // 更新深度
         currentEquipment.update(); // 调用 update 方法
     } else {
         console.warn('Current equipment is not a SingleDeepShelf.');
     }
 }
-/*** 单深位立库库位 ***/
 
-
-/*** 滚筒输送线 ***/
 function showChangeGuardrailView() {
     guardrailProperty.showView = !guardrailProperty.showView;
 }
+
+// 修改输送线护栏
 function changeGuardrailProperty() {
     if (currentEquipment instanceof RollerConveyor) {
         let side = null;
@@ -2318,6 +2272,7 @@ function changeGuardrailProperty() {
     }
 }
 
+// 撤销输送线护栏的修改
 function undoGuardrailProperty() {
     if (currentEquipment instanceof RollerConveyor) {
         if (currentEquipment.undoLastGuardrailRemoval()) {
@@ -2329,66 +2284,25 @@ function undoGuardrailProperty() {
         ElMessage({ message: '当前选择的设备不是输送线，无法撤销.', type: 'error' });
     }
 }
+
 // 修改滚筒输送线长度
-function changeRollerConveyorLength() {
+function changeRollerConveyorParam() {
     if (currentEquipment instanceof RollerConveyor) {
         currentEquipment.conveyorLength = rollerConveyor.length; // 更新长度
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a RollerConveyor.');
-    }
-}
-
-// 修改输送线宽度
-function changeRollerConveyorWidth() {
-    if (currentEquipment instanceof RollerConveyor) {
         currentEquipment.conveyorWidth = rollerConveyor.width; // 更新宽度
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a RollerConveyor.');
-    }
-}
-
-// 修改输送线高度
-function changeRollerConveyorHeight() {
-    if (currentEquipment instanceof RollerConveyor) {
         currentEquipment.conveyorHeight = rollerConveyor.height; // 更新高度
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a RollerConveyor.');
-    }
-}
-
-// 修改输送线角度
-function changeRollerConveyorAngle() {
-    if (currentEquipment instanceof RollerConveyor) {
-        // currentEquipment.group.rotation.y = THREE.MathUtils.degToRad(rollerConveyor.angle); // 更新角度
         currentEquipment.conveyorAngle = rollerConveyor.angle; // 更新高度
+        currentEquipment.drumRadius = rollerConveyor.drumRadius; // 更新滚筒半径
+        currentEquipment.guardrailColor = rollerConveyor.guardrailColor; // 更新护栏颜色
+        currentEquipment.liftTransferFlag = rollerConveyor.liftTransferFlag; // 调用 update 方法
+        currentEquipment.liftTransferNum = rollerConveyor.liftTransferNum; // 更新顶升移栽数量
+        currentEquipment.liftTransferSequence = rollerConveyor.liftTransferSequence; // 更新顶升移栽位置
         currentEquipment.update(); // 调用 update 方法
     } else {
         console.warn('Current equipment is not a RollerConveyor.');
     }
 }
 
-// 修改滚筒半径
-function changeRollerConveyorDrumRadius() {
-    if (currentEquipment instanceof RollerConveyor) {
-        currentEquipment.drumRadius = rollerConveyor.drumRadius; // 更新滚筒半径
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a RollerConveyor.');
-    }
-}
-// 修改输送线护栏颜色
-function changeRollerConveyorGuardrailColor() {
-        if (currentEquipment instanceof RollerConveyor) {
-        currentEquipment.guardrailColor = rollerConveyor.guardrailColor; // 更新护栏颜色
-        currentEquipment.update(); // 调用 update 方法
-        console.log(currentEquipment);
-    } else {
-        console.warn('Current equipment is not a RollerConveyor.');
-    }
-}
 // 显示/隐藏输送线护栏
 function showBrackets() {
     if (currentEquipment instanceof RollerConveyor) {
@@ -2397,98 +2311,16 @@ function showBrackets() {
         console.warn('Current equipment is not a RollerConveyor.');
     }
 }
-// 显示/隐藏输送线顶升移栽
-function showLiftTransfer() {
-    if (currentEquipment instanceof RollerConveyor) {
-        currentEquipment.liftTransferFlag = rollerConveyor.liftTransferFlag; // 调用 update 方法
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a RollerConveyor.');
-    }
-}
-// 修改顶升移栽数量
-function changeRollerConveyorLiftTransferNum() {
-    if (currentEquipment instanceof RollerConveyor) {
-        currentEquipment.liftTransferNum = rollerConveyor.liftTransferNum; // 更新顶升移栽数量
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a RollerConveyor.');
-    }
-}
-// 修改顶升移栽位置
-function changeRollerConveyorLiftTransferSequence() {
-    if (currentEquipment instanceof RollerConveyor) {
-        currentEquipment.liftTransferSequence = rollerConveyor.liftTransferSequence; // 更新顶升移栽位置
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a RollerConveyor.');
-    }
-}
-/*** 滚筒输送线 ***/
 
-/*** 滚筒输送线（带拐弯） ***/
-// 修改转弯半径
-function changeCurvedRollerConveyorCurveRadius() {
+// 修改滚筒输送线（带拐弯）参数
+function changeCurvedRollerConveyorCurveParam() {
     if (currentEquipment instanceof CurvedRollerConveyor) {
         currentEquipment.curveRadius = curvedRollerConveyor.curveRadius; // 更新转弯半径
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a CurvedRollerConveyor.');
-    }
-}
-
-// 修改转弯角度
-function changeCurvedRollerConveyorCurveAngle() {
-    if (currentEquipment instanceof CurvedRollerConveyor) {
         currentEquipment.angle = curvedRollerConveyor.curveAngle; // 更新转弯角度
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a CurvedRollerConveyor.');
-    }
-}
-
-// 修改宽度
-function changeCurvedRollerConveyorWidth() {
-    if (currentEquipment instanceof CurvedRollerConveyor) {
         currentEquipment.conveyorWidth = curvedRollerConveyor.width; // 更新宽度
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a CurvedRollerConveyor.');
-    }
-}
-
-// 修改高度
-function changeCurvedRollerConveyorHeight() {
-    if (currentEquipment instanceof CurvedRollerConveyor) {
         currentEquipment.conveyorHeight = curvedRollerConveyor.height; // 更新高度
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a CurvedRollerConveyor.');
-    }
-}
-
-// 修改角度
-function changeCurvedRollerConveyorAngle() {
-    if (currentEquipment instanceof CurvedRollerConveyor) {
         currentEquipment.conveyorAngle = curvedRollerConveyor.angle; // 更新角度
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a CurvedRollerConveyor.');
-    }
-}
-
-// 修改滚筒半径
-function changeCurvedRollerConveyorDrumRadius() {
-    if (currentEquipment instanceof CurvedRollerConveyor) {
         currentEquipment.drumRadius = curvedRollerConveyor.drumRadius; // 更新滚筒半径
-        currentEquipment.update(); // 调用 update 方法
-    } else {
-        console.warn('Current equipment is not a CurvedRollerConveyor.');
-    }
-}
-// 修改护栏颜色
-function changeCurvedRollerConveyorGuardrailColor() {
-    if (currentEquipment instanceof CurvedRollerConveyor) {
         currentEquipment.guardrailColor = curvedRollerConveyor.guardrailColor; // 更新护栏颜色
         currentEquipment.update(); // 调用 update 方法
     } else {
@@ -2496,9 +2328,7 @@ function changeCurvedRollerConveyorGuardrailColor() {
     }
 }
 
-/*** 滚筒输送线（带拐弯） ***/
-
-/*** 机械臂 ***/
+// 修改机械臂参数
 function changeRoboticArm() {
     if (currentEquipment instanceof RoboticArm) {
         currentEquipment.baseHeight = roboticArm.baseHeight; // 更新机械臂基座长度
@@ -2510,11 +2340,6 @@ function changeRoboticArm() {
         console.warn('Current equipment is not a MechanicalArm.');
     }
 }
-
-/*** 机械臂 ***/
-
-
-/****** 环境列表设置方法 ******/
 
 onMounted(() => {
     // 初始化物理引擎
