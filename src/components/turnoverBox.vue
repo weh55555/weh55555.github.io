@@ -10,6 +10,7 @@ import { onMounted } from 'vue';
 import * as THREE from "three";
 import turnoverBox from "../three/equipment/turnoverBox";
 import Pallet from "../three/equipment/pallet";
+import carton from "../three/equipment/carton";
 import SceneGUI from '../three/ScenGUI';
 import camera from "@/three/camera";
 import Renderer from "../three/renderer";
@@ -44,6 +45,11 @@ onMounted(() => {
     const pallet1 = new Pallet(scene);
     pallet1.group.position.set(10, 0, 10);
     scene.add(pallet1.group);
+
+    // 创建纸箱
+    const carton1 = new carton(scene);
+    carton1.group.position.set(-10, 0, 10);
+    scene.add(carton1.group);
 
     // 添加GUI控制（基于之前封装的GUI类）
     const gui = new SceneGUI({

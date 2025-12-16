@@ -18,11 +18,11 @@ const routes = [
     name: "cube"
   },
 
-  // 工具
+  // 护栏
   {
-    path: '/artifact',
-    component: () => import('../components/artifact.vue'),
-    name: "artifact"
+    path: '/guardrail',
+    component: () => import('../components/guardrail.vue'),
+    name: "guardrail"
   },
 
   // 周转箱
@@ -53,13 +53,6 @@ const routes = [
     name: 'shelves'
   },
 
-  // 立库货架和堆垛机组合
-  {
-    path: '/combo',
-    component: () => import('../components/stackerAndShelves.vue'),
-    name: 'combo'
-  },
-
   // 滚筒输送线
   {
     path: '/rollerConveyor',
@@ -79,13 +72,6 @@ const routes = [
     path: '/roboticArm',
     component: () => import('../components/roboticArm.vue'),
     name: 'roboticArm'
-  },
-
-  // 1号仓库
-  {
-    path: '/warehouse01',
-    component: () => import('../components/warehouse01.vue'),
-    name: 'warehouse01'
   },
 
   // 2号仓库

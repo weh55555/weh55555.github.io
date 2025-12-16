@@ -222,7 +222,7 @@ export default class TurnoverBox {
             const surfaceBody = this.physics.createBoxBody(
                 { x: halfSize.x, y: halfSize.y, z: halfSize.z },
                 { 
-                    mass: 0
+                    mass: 0,
                 }
             );
             
