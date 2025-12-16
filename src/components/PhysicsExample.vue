@@ -76,32 +76,9 @@ function init() {
   rollerConveyor.setPhysics(physics.value);
   rollerConveyor.initPhysics();
   
-  // 增加滚筒转速以便观察效果
-  // rollerConveyor.drumSpeed = 0.02;
-
-  // // 添加一个立方体到输送线上进行测试
-  // const boxGeometry = markRaw(new THREE.BoxGeometry(1, 1, 1));
-  // const boxMaterial = markRaw(new THREE.MeshStandardMaterial({ color: 0xff0000 }));
-  // const testBox = markRaw(new THREE.Mesh(boxGeometry, boxMaterial));
-  // // 将立方体放置在输送线的中心位置
-  // testBox.position.set(0, 1.5, 0);
-  // scene.add(testBox);
-  
-  // // 创建立方体的物理体
-  // const testBoxBody = markRaw(physics.value.createBoxBody(markRaw(new THREE.Vector3(0.5, 0.5, 0.5)), {
-  //   mass: 1, // 动态物体
-  //   friction: 0.8, // 增加摩擦力以更好地与滚筒接触
-  //   restitution: 0.2
-  // }));
-  // testBoxBody.position.copy(testBox.position);
-  
-  // // 将立方体添加到物理世界
-  // physics.value.addBody(testBoxBody, testBox);
-  // boxes.value.push({ mesh: testBox, body: testBoxBody });
-  
   // 添加料箱作为额外测试
   const turnoverBoxInstance = markRaw(new turnoverBox(scene));
-  turnoverBoxInstance.group.position.set(5, 0, 5);
+  turnoverBoxInstance.group.position.set(5, 5, 5);
   scene.add(turnoverBoxInstance.group);
   // 设置物理引擎并初始化物理体
   turnoverBoxInstance.setPhysics(physics.value);
@@ -109,10 +86,22 @@ function init() {
   
   // 将料箱实例存储起来，以便在update函数中使用
   boxes.value.push(turnoverBoxInstance);
+
+
+  // 添加料箱作为额外测试
+  const turnoverBoxInstance1 = markRaw(new turnoverBox(scene));
+  turnoverBoxInstance1.group.position.set(-5, 0, 5);
+  scene.add(turnoverBoxInstance1.group);
+  // 设置物理引擎并初始化物理体
+  turnoverBoxInstance1.setPhysics(physics.value);
+  turnoverBoxInstance1.initPhysics();
+  
+  // 将料箱实例存储起来，以便在update函数中使用
+  boxes.value.push(turnoverBoxInstance1);
   
   // 为料箱添加一个简单的动画，以便观察物理体是否跟随移动
   gsap.to(turnoverBoxInstance.group.position, {
-    x: 10,
+    z: 10,
     duration: 5,
     repeat: -1,
     yoyo: true,
@@ -139,6 +128,9 @@ function init() {
   
   // 添加窗口大小变化监听
   window.addEventListener('resize', handleResize);
+  
+  // 添加键盘事件监听
+  window.addEventListener('keydown', handleKeyDown);
 }
 
 function addLights() {
@@ -161,10 +153,9 @@ function addLights() {
 function createEnvironment() {
   // 创建地面
   const groundGeometry = markRaw(new THREE.PlaneGeometry(20, 20));
-  const groundMaterial = markRaw(new THREE.MeshStandardMaterial({ color: 0x808080 }));
+  const groundMaterial = markRaw(new THREE.MeshStandardMaterial({ color: 0xdddddd }));
   const ground = markRaw(new THREE.Mesh(groundGeometry, groundMaterial));
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.5;
   ground.receiveShadow = true;
   scene.add(ground);
   
@@ -286,14 +277,14 @@ function shootBall() {
   balls.value.push({ mesh: newBall, body: newBallBody });
   
   // 5秒后移除球体
-  setTimeout(() => {
-    scene.remove(newBall);
-    physics.value.removeBody(newBallBody);
-    const index = balls.value.findIndex(ball => ball.mesh === newBall);
-    if (index > -1) {
-      balls.value.splice(index, 1);
-    }
-  }, 5000);
+  // setTimeout(() => {
+  //   scene.remove(newBall);
+  //   physics.value.removeBody(newBallBody);
+  //   const index = balls.value.findIndex(ball => ball.mesh === newBall);
+  //   if (index > -1) {
+  //     balls.value.splice(index, 1);
+  //   }
+  // }, 5000);
 }
 
 function resetScene() {
@@ -327,6 +318,33 @@ function togglePause() {
   }
 }
 
+function addTurnoverBox() {
+  // 创建新的周转箱实例
+  const turnoverBoxInstance = markRaw(new turnoverBox(scene));
+  
+  // 设置周转箱位置为相机位置
+  turnoverBoxInstance.group.position.copy(camera.position);
+  
+  // 添加到场景
+  scene.add(turnoverBoxInstance.group);
+  // 设置物理引擎并初始化物理体
+  turnoverBoxInstance.setPhysics(physics.value);
+  turnoverBoxInstance.initPhysics();
+
+  // 设置周转箱的初始速度(从相机位置发射)
+  const direction = new THREE.Vector3();
+  camera.getWorldDirection(direction);
+  direction.multiplyScalar(20);
+  
+  // 为周转箱的所有物理体设置速度
+  turnoverBoxInstance.physicsBodies.forEach(body => {
+    body.velocity.set(direction.x, direction.y, direction.z);
+  });
+  
+  // 将实例存储起来
+  boxes.value.push(turnoverBoxInstance);
+}
+
 function update() {
   // 更新料箱的物理体位置和旋转
   boxes.value.forEach(box => {
@@ -334,6 +352,14 @@ function update() {
       box.update();
     }
   });
+}
+
+function handleKeyDown(event) {
+  // 按空格键添加新的周转箱
+  if (event.code === 'Space') {
+    event.preventDefault(); // 防止页面滚动
+    addTurnoverBox();
+  }
 }
 
 function handleResize() {
@@ -386,6 +412,7 @@ function dispose() {
   }
   
   window.removeEventListener('resize', handleResize);
+  window.removeEventListener('keydown', handleKeyDown);
 }
 </script>
 

@@ -1,6 +1,7 @@
 // 机械臂代码
 import { BaseEquipment } from "./baseEquipment";
 import * as THREE from "three";
+import gsap from 'gsap';
 
 export default class RoboticArm extends BaseEquipment {
     constructor(scene, config = {}) {
@@ -17,6 +18,26 @@ export default class RoboticArm extends BaseEquipment {
         this.group = new THREE.Group();
         this.parts = {};
         this.bones = {};
+
+        this.shareMaterials = {
+            bracket: new THREE.MeshPhongMaterial({
+                color: 0xFFFFFF,
+                specular: 0xAAAAAA,
+                side: THREE.DoubleSide
+            }),
+            base: new THREE.MeshPhongMaterial({
+                color: 0xfe9154,
+                specular: 0xAAAAAA,
+                side: THREE.DoubleSide
+            }),
+        }
+
+        this.roboticArmColor = this.shareMaterials.base.color.getHex();// 机械臂颜色
+
+        // 机械臂底座 bracket
+        this.bracketLength = 3.5;
+        this.bracketWidth = 3.5;
+        this.bracketHeight = 3;
 
         // 基座
         this.baseRadius = 1.5;
@@ -66,26 +87,47 @@ export default class RoboticArm extends BaseEquipment {
         this.endEffectorRadiusBottom = 0.54;
         this.endEffectorHeight = 3.9;
 
+        // 大转轴
+        this.bigAxisRadius = 0.5;
+        this.bigAxisHeight = 0.4;
+
+        // 小转轴
+        this.smallAxisRadius = 0.4;
+        this.smallAxisHeight = 0.3;
+
+        // 吸附式抓手
+        this.adsorptionGripperLength = 5;
+        this.adsorptionGripperWidth = 3;
+        this.adsorptionGripperHeight = 0.2;
+
+        this.preBracketHeight = this.bracketHeight;// 用于检测支架高度变化
         this.preBaseHeight = this.baseHeight;// 用于检测基座高度变化
         this.preUpperArmsFrustumBottomWidth = this.upperArmsFrustumBottomWidth;// 用于检测大臂长度变化
         this.preLowerArmHeight = this.lowerArmHeight;// 用于检测小臂长度变化
         this.preEndEffectorHeight = this.endEffectorHeight;// 用于检测末端执行器高度变化
+        this.preRoboticArmColor = this.roboticArmColor;// 用于检测颜色变化
 
-        this.shareMaterials = {
-            base: new THREE.MeshPhongMaterial({
-                color: 0xFFFFFF,
-                specular: 0xAAAAAA,
-                side: THREE.DoubleSide
-            }),
-        }
 
         this._initStructure();
-
-        this.setInitialPose();
     }
 
     _initStructure() {
         // 创建各个部件
+        this.parts.brackets = new THREE.Group();
+        const bracket01 = this._createBracket01();
+        const columnX = this.bracketLength / 2 - this.bracketLength / 8;
+        const columnZ = this.bracketWidth / 2 - this.bracketWidth / 8;
+        const bracketcolumn01 = this._createBracketcolumn(columnX, columnZ);
+        const bracketcolumn02 = this._createBracketcolumn(-columnX, -columnZ);
+        const bracketcolumn03 = this._createBracketcolumn(-columnX, columnZ);
+        const bracketcolumn04 = this._createBracketcolumn(columnX, -columnZ);
+        const crossbar01 = this._createBracketCrossbar(0, columnZ, 0);
+        const crossbar02 = this._createBracketCrossbar(0, -columnZ, 0);
+        const crossbar03 = this._createBracketCrossbar(columnX, 0, Math.PI / 2);
+        const crossbar04 = this._createBracketCrossbar(0 - columnX, 0, Math.PI / 2);
+        this.parts.brackets.add(bracket01, bracketcolumn01, bracketcolumn02, bracketcolumn03,
+             bracketcolumn04, crossbar01, crossbar02, crossbar03, crossbar04);
+
         this.parts.bases = new THREE.Group();
         const base = this._createBase();
         this.parts.bases.add(base);
@@ -122,7 +164,23 @@ export default class RoboticArm extends BaseEquipment {
         const endEffector = this._createEndEffector();
         this.parts.endEffectors.add(endEffector);
 
+        // 大转轴
+        this.parts.bigAxis = new THREE.Group();
+        const bigAxis = this._createBigAxis();
+        this.parts.bigAxis.add(bigAxis);
+
+        // 小转轴
+        this.parts.smallAxis = new THREE.Group();
+        const smallAxis = this._createSmallAxis();
+        this.parts.smallAxis.add(smallAxis);
+
+        // 吸附式抓手
+        this.parts.adsorptionGripper = new THREE.Group();
+        const adsorptionGripper = this._createAdsorptionGripper();
+        this.parts.adsorptionGripper.add(adsorptionGripper);
+
         // 重新构建骨骼层级 - 关键修改
+        this.bones.bracket = new THREE.Group();
         this.bones.base = new THREE.Group();
         this.bones.shoulderJoint = new THREE.Group(); // 肩关节旋转节点
         this.bones.upperArm = new THREE.Group();     // 大臂容器
@@ -130,13 +188,23 @@ export default class RoboticArm extends BaseEquipment {
         this.bones.lowerArm = new THREE.Group();     // 小臂容器
         this.bones.wristJoint = new THREE.Group();   // 腕关节旋转节点
         this.bones.endEffector = new THREE.Group();  // 末端执行器容器
+        this.bones.bigAxis = new THREE.Group();         // 大转轴容器
+        this.bones.smallAxis = new THREE.Group();        // 小转轴容器
+        this.bones.gripper = new THREE.Group();        // 吸附式抓手容器
 
-        // 设置层级关系 - 关键修改
+        // 设置层级关系
+
+        // 基座
+        this.bones.bracket.add(this.parts.brackets);
+
+        // 基座连接着支架
+        this.bones.bracket.add(this.bones.base);
         this.bones.base.add(this.parts.bases);
+        this.parts.bases.position.set(0, this.bracketHeight, 0); // 调整到基座中心
 
         // 肩关节位于基座上方
         this.bones.base.add(this.bones.shoulderJoint);
-        this.bones.shoulderJoint.position.y = this.baseHeight + this.shouldersHeight / 2;
+        this.bones.shoulderJoint.position.y =this.bracketHeight + this.baseHeight + this.shouldersHeight / 2;
         this.bones.shoulderJoint.add(this.parts.shoulders);
         this.parts.shoulders.position.y = 0; // 重置位置，由关节节点控制
 
@@ -167,7 +235,22 @@ export default class RoboticArm extends BaseEquipment {
         this.bones.endEffector.add(this.parts.endEffectors);
         this.parts.endEffectors.position.y = this.endEffectorHeight / 2; // 调整到末端执行器中心
 
-        this.group.add(this.bones.base);
+        // 大转轴连接着末端执行器
+        this.bones.endEffector.add(this.bones.bigAxis);
+        this.bones.bigAxis.add(this.parts.bigAxis);
+        this.parts.bigAxis.position.y = this.endEffectorHeight; // 调整到末端执行器末端
+
+        // 小转轴连接着大转轴
+        this.bones.bigAxis.add(this.bones.smallAxis);
+        this.bones.smallAxis.add(this.parts.smallAxis);
+        this.parts.smallAxis.position.y = this.endEffectorHeight + this.bigAxisHeight / 2; // 调整到末端执行器末端
+
+        // 吸附式抓手连接着小转轴
+        this.bones.smallAxis.add(this.bones.gripper);
+        this.bones.gripper.add(this.parts.adsorptionGripper);
+        this.parts.adsorptionGripper.position.set(0, this.endEffectorHeight + this.bigAxisHeight, 0); // 调整到末端执行器末端
+
+        this.group.add(this.bones.bracket);
 
         this.group.userData.baseHeight = this.baseHeight;
         this.group.userData.upperArmsFrustumBottomWidth = this.upperArmsFrustumBottomWidth;
@@ -175,6 +258,8 @@ export default class RoboticArm extends BaseEquipment {
         this.group.userData.endEffectorHeight = this.endEffectorHeight;
         this.group.name = "roboticArm";
         this.scene.add(this.group);
+
+        this.setInitialPose();
     }
 
     updateParameters(params) {
@@ -206,27 +291,67 @@ export default class RoboticArm extends BaseEquipment {
 
     // 在线修改方法
     update() {
+        // 检测支架高度
+        if (this.bracketHeight !== this.preBracketHeight) {
+            this._updateAllStructure();
+            this.preBracketHeight = this.bracketHeight;
+        }
+
         // 检测基座高度
         if (this.baseHeight !== this.preBaseHeight) {
             this._updateAllStructure();
             this.preBaseHeight = this.baseHeight;
         }
+
         // 检测大臂长度
         if (this.upperArmsFrustumBottomWidth !== this.preUpperArmsFrustumBottomWidth) {
             this.upperArmsFrustumTopWidth = this.upperArmsFrustumBottomWidth - 0.8;
             this._updateAllStructure();
             this.preUpperArmsFrustumBottomWidth = this.upperArmsFrustumBottomWidth;
         }
+
         // 检测小臂长度
         if (this.lowerArmHeight !== this.preLowerArmHeight) {
             this._updateAllStructure();
             this.preLowerArmHeight = this.lowerArmHeight;
         }
+        
         // 检测末端执行器高度
         if (this.endEffectorHeight !== this.preEndEffectorHeight) {
             this._updateAllStructure();
             this.preEndEffectorHeight = this.endEffectorHeight;
         }
+
+        if (this.roboticArmColor !== this.preRoboticArmColor) {
+            this.shareMaterials.base.color.set(this.roboticArmColor);
+            this._updateAllStructure();
+            this.preRoboticArmColor = this.roboticArmColor;
+        }
+    }
+
+    // 创建机械臂底座 bracket
+    _createBracket01() {
+        const BracketGeometry = new THREE.BoxGeometry(this.bracketLength,  this.bracketHeight / 8, this.bracketWidth);
+        const bracket = new THREE.Mesh(BracketGeometry, this.shareMaterials.bracket);
+        bracket.position.set(0, this.bracketHeight, 0);
+        return bracket;
+    }
+
+    // 创建机械臂底座的立柱 bracket
+    _createBracketcolumn(x, z) {
+        const BracketGeometry = new THREE.BoxGeometry(this.bracketLength / 8,  this.bracketHeight, this.bracketWidth / 8);
+        const bracket = new THREE.Mesh(BracketGeometry, this.shareMaterials.bracket);
+        bracket.position.set(x, this.bracketHeight / 2, z);
+        return bracket;
+    }
+
+    // 创建 bracket 交叉栏
+    _createBracketCrossbar(x, z, rotationY) {
+        const CrossbarGeometry = new THREE.BoxGeometry(this.bracketLength - this.bracketLength / 8,  this.bracketHeight / 16, this.bracketWidth / 8);
+        const crossbar = new THREE.Mesh(CrossbarGeometry, this.shareMaterials.bracket);
+        crossbar.position.set(x, this.bracketHeight / 4, z);
+        crossbar.rotation.set(0, rotationY, 0);
+        return crossbar;
     }
 
     // 创建基座
@@ -368,6 +493,30 @@ export default class RoboticArm extends BaseEquipment {
         endEffector.position.set(0, 0, 0); // 位置由容器控制
         return endEffector;
     }
+    
+    // 创建大转轴
+    _createBigAxis() {
+        const axisGeometry = new THREE.CylinderGeometry(this.bigAxisRadius, this.bigAxisRadius, this.bigAxisHeight, 100, 150);
+        const bigAxis = new THREE.Mesh(axisGeometry, this.shareMaterials.bracket);
+        bigAxis.position.set(0, 0, 0); // 位置由关节节点控制
+        return bigAxis;
+    }
+
+    // 创建小转轴
+    _createSmallAxis() {
+        const axisGeometry = new THREE.CylinderGeometry(this.smallAxisRadius, this.smallAxisRadius, this.smallAxisHeight, 100, 150);
+        const smallAxis = new THREE.Mesh(axisGeometry, this.shareMaterials.bracket);
+        smallAxis.position.set(0, 0, 0); // 位置由关节节点控制
+        return smallAxis;
+    }
+
+    // 吸附式抓手
+    _createAdsorptionGripper() {
+        const gripperGeometry = new THREE.BoxGeometry(this.adsorptionGripperLength, this.adsorptionGripperHeight, this.adsorptionGripperWidth);
+        const adsorptionGripper = new THREE.Mesh(gripperGeometry, this.shareMaterials.bracket);
+        adsorptionGripper.position.set(0, 0, 0); // 位置由关节节点控制
+        return adsorptionGripper;
+    }
 
     // 全结构更新方法
     _updateAllStructure() {
@@ -380,7 +529,7 @@ export default class RoboticArm extends BaseEquipment {
 
     // 移除全部组件
     _removeAllComponents() {
-        this.group.remove(this.bones.base);// 框架
+        this.group.remove(this.bones.bracket);// 框架
         this._disposeGroup(this.group);
     }
 
@@ -394,31 +543,155 @@ export default class RoboticArm extends BaseEquipment {
         });
     }
 
-    // 修改运动控制方法
+    // 控制肩关节旋转
     rotateShoulder(angle) {
         this.bones.shoulderJoint.rotation.y = Math.PI * (angle / 180); // 绕X轴旋转
     }
 
+    // 控制轴关节旋转
     rotateElbow(angle) {
         this.bones.elbowJoint.rotation.x = Math.PI * (angle / 180); // 绕X轴旋转
     }
 
+    // 控制腕关节旋转
     rotateWrist(angle) {
         this.bones.wristJoint.rotation.x = Math.PI * (angle / 180); // 绕X轴旋转
+    }
+
+    // 控制小轴旋转
+    rotateSmallAxis(angle) {
+        this.bones.smallAxis.rotation.y = Math.PI * (angle / 180); // 绕X轴旋转
     }
 
     setPose(pose) {
         if (pose.shoulder !== undefined) this.rotateShoulder(pose.shoulder);
         if (pose.elbow !== undefined) this.rotateElbow(pose.elbow);
         if (pose.wrist !== undefined) this.rotateWrist(pose.wrist);
+        if (pose.smallAxis !== undefined) this.rotateSmallAxis(pose.smallAxis);
     }
 
+    // ========== GSAP 动画接口 ==========
+    
+    // 获取肩关节角度（用于 GSAP 控制）
+    get shoulderAngle() {
+        return (this.bones.shoulderJoint.rotation.y * 180) / Math.PI;
+    }
+    
+    // 设置肩关节角度（GSAP 会调用 setter）
+    set shoulderAngle(value) {
+        this.bones.shoulderJoint.rotation.y = (value * Math.PI) / 180;
+    }
+    
+    // 获取肘关节角度（用于 GSAP 控制）
+    get elbowAngle() {
+        return (this.bones.elbowJoint.rotation.x * 180) / Math.PI;
+    }
+    
+    // 设置肘关节角度（GSAP 会调用 setter）
+    set elbowAngle(value) {
+        this.bones.elbowJoint.rotation.x = (value * Math.PI) / 180;
+    }
+    
+    // 获取腕关节角度（用于 GSAP 控制）
+    get wristAngle() {
+        return (this.bones.wristJoint.rotation.x * 180) / Math.PI;
+    }
+    
+    // 设置腕关节角度（GSAP 会调用 setter）
+    set wristAngle(value) {
+        this.bones.wristJoint.rotation.x = (value * Math.PI) / 180;
+    }
+    
+    // 获取小轴角度（用于 GSAP 控制）
+    get smallAxisAngle() {
+        return (this.bones.smallAxis.rotation.y * 180) / Math.PI;
+    }
+    
+    // 设置小轴角度（GSAP 会调用 setter）
+    set smallAxisAngle(value) {
+        this.bones.smallAxis.rotation.y = (value * Math.PI) / 180;
+    }
+    
     setInitialPose() {
         this.setPose({
             base: 0,
             shoulder: 0,
             elbow: 45,
-            wrist: 90
+            wrist: 90,
+            smallAxis: 0
         });
+    }
+    
+    // 使用 GSAP 控制肩关节旋转
+    gsapRotateShoulder(targetAngle, duration = 0.3, ease = "power1.inOut") {
+        return gsap.to(this, {
+            shoulderAngle: targetAngle,
+            duration: duration,
+            ease: ease
+        });
+    }
+    
+    // 使用 GSAP 控制肘关节旋转
+    gsapRotateElbow(targetAngle, duration = 1, ease = "power1.inOut") {
+        return gsap.to(this, {
+            elbowAngle: targetAngle,
+            duration: duration,
+            ease: ease
+        });
+    }
+    
+    // 使用 GSAP 控制腕关节旋转
+    gsapRotateWrist(targetAngle, duration = 1, ease = "power1.inOut") {
+        return gsap.to(this, {
+            wristAngle: targetAngle,
+            duration: duration,
+            ease: ease
+        });
+    }
+    
+    // 使用 GSAP 控制小轴旋转
+    gsapRotateSmallAxis(targetAngle, duration = 1, ease = "power1.inOut") {
+        return gsap.to(this, {
+            smallAxisAngle: targetAngle,
+            duration: duration,
+            ease: ease
+        });
+    }
+    
+    // 使用 GSAP 控制多个关节同时运动
+    gsapSetPose(pose, duration = 1, ease = "power1.inOut") {
+        return gsap.to(this, {
+            shoulderAngle: pose.shoulder || this.shoulderAngle,
+            elbowAngle: pose.elbow || this.elbowAngle,
+            wristAngle: pose.wrist || this.wristAngle,
+            smallAxisAngle: pose.smallAxis || this.smallAxisAngle,
+            duration: duration,
+            ease: ease
+        });
+    }
+    
+    // 使用 GSAP 时间线创建复杂动作序列
+    gsapComplexAction(actionSequence, baseDuration = 1) {
+        const tl = gsap.timeline();
+        
+        actionSequence.forEach(action => {
+            const duration = action.duration || baseDuration;
+            const delay = action.delay || 0;
+            const position = delay > 0 ? `+=${delay}` : "";
+            
+            if (action.type === 'shoulder') {
+                tl.add(this.gsapRotateShoulder(action.angle, duration, action.ease), position);
+            } else if (action.type === 'elbow') {
+                tl.add(this.gsapRotateElbow(action.angle, duration, action.ease), position);
+            } else if (action.type === 'wrist') {
+                tl.add(this.gsapRotateWrist(action.angle, duration, action.ease), position);
+            } else if (action.type === 'smallAxis') {
+                tl.add(this.gsapRotateSmallAxis(action.angle, duration, action.ease), position);
+            } else if (action.type === 'pose') {
+                tl.add(this.gsapSetPose(action.pose, duration, action.ease), position);
+            }
+        });
+        
+        return tl;
     }
 }

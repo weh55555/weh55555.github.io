@@ -36,7 +36,7 @@ export default class rollerConveyor extends BaseEquipment {
         this.drumRadius = 0.4;// 滚筒半径
         this.drumLength = this.conveyorWidth;// 滚筒长度
         this.drumInterval = 0.2;//滚筒间隔
-        this.drumSpeed = 0.1; // 滚筒转速
+        this.drumSpeed = 0.2; // 滚筒转速
 
         this.bracketlength = 0.4;// 垂直支架长度
         this.bracketWidth = 0.2;// 垂直支架宽度
@@ -112,7 +112,7 @@ export default class rollerConveyor extends BaseEquipment {
         this.preLiftTransferFlag = this.liftTransferFlag;// 用于检测顶升移栽功能变化
         this.guardrailRemovalHistory = []; // 记录每次删除操作的段
         this.isShowBrackets = true;
-        this.liftTransferFlag = true; // 是否启用输送线顶升移栽功能
+        this.liftTransferFlag = false; // 是否启用输送线顶升移栽功能
 
         // 预定义共享几何体
         // this.shareGeometies = {
