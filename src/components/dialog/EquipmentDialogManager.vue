@@ -12,6 +12,9 @@
 
     <ContainerDialog v-model="containerDialogVisible" :equipment-data="currentEquipmentData"
       @confirm="handleDialogConfirm('container', $event)" />
+
+    <RoboticArmDialog v-model="roboticArmDialogVisible" :equipment-data="currentEquipmentData"
+      @confirm="handleDialogConfirm('roboticArm', $event)" />
   </div>
 </template>
 
@@ -21,6 +24,7 @@ import StackerDialog from './StackerDialog.vue';
 import ConveyorDialog from './ConveyorDialog.vue';
 import ShelfDialog from './ShelfDialog.vue';
 import ContainerDialog from './ContainerDialog.vue';
+import RoboticArmDialog from './RoboticArmDialog.vue';
 
 // Props
 const props = defineProps({
@@ -49,6 +53,7 @@ const stackerDialogVisible = ref(false);
 const conveyorDialogVisible = ref(false);
 const shelfDialogVisible = ref(false);
 const containerDialogVisible = ref(false);
+const roboticArmDialogVisible = ref(false);
 
 // 当前设备数据（在组件内部保存一份副本）
 const currentEquipmentData = ref({});
@@ -73,6 +78,8 @@ watch(() => props.visible, (newVisible) => {
       shelfDialogVisible.value = true;
     } else if (props.equipmentType === 'turnoverBox') {
       containerDialogVisible.value = true;
+    } else if (props.equipmentType === 'roboticArm') {
+      roboticArmDialogVisible.value = true;
     }
   } else {
     // 关闭所有对话框
@@ -80,6 +87,7 @@ watch(() => props.visible, (newVisible) => {
     conveyorDialogVisible.value = false;
     shelfDialogVisible.value = false;
     containerDialogVisible.value = false;
+    roboticArmDialogVisible.value = false;
   }
 }, { immediate: true });
 
@@ -107,7 +115,8 @@ const watchDialogVisibility = (dialogVisible, dialogName) => {
         !stackerDialogVisible.value &&
         !conveyorDialogVisible.value &&
         !shelfDialogVisible.value &&
-        !containerDialogVisible.value;
+        !containerDialogVisible.value &&
+        !roboticArmDialogVisible.value;
 
       if (allClosed) {
         emit('update:visible', false);
@@ -122,6 +131,7 @@ watchDialogVisibility(stackerDialogVisible, '堆垛机');
 watchDialogVisibility(conveyorDialogVisible, '输送机');
 watchDialogVisibility(shelfDialogVisible, '货架');
 watchDialogVisibility(containerDialogVisible, '容器');
+watchDialogVisibility(roboticArmDialogVisible, '机械臂');
 
 // 处理对话框确认事件
 const handleDialogConfirm = (dialogType, updatedData) => {
@@ -142,6 +152,15 @@ const handleDialogConfirm = (dialogType, updatedData) => {
   }
   if (dialogType === 'shelf') {
     shelfDialogVisible.value = false;
+  }
+  if (dialogType === 'conveyor') {
+    conveyorDialogVisible.value = false;
+  }
+  if (dialogType === 'container') {
+    containerDialogVisible.value = false;
+  }
+  if (dialogType === 'roboticArm') {
+    roboticArmDialogVisible.value = false;
   }
 };
 </script>
