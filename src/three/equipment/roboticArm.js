@@ -30,6 +30,11 @@ export default class RoboticArm extends BaseEquipment {
                 specular: 0xAAAAAA,
                 side: THREE.DoubleSide
             }),
+            graspGripper: new THREE.MeshPhongMaterial({
+                color: 0x8e8d8f,
+                specular: 0xAAAAAA,
+                side: THREE.DoubleSide
+            }),
         }
 
         this.roboticArmColor = this.shareMaterials.base.color.getHex();// 机械臂颜色
@@ -96,9 +101,19 @@ export default class RoboticArm extends BaseEquipment {
         this.smallAxisHeight = 0.3;
 
         // 吸附式抓手
+        this.adsorptionGripperFlag = true;
         this.adsorptionGripperLength = 5;
         this.adsorptionGripperWidth = 3;
         this.adsorptionGripperHeight = 0.2;
+
+        // 抓取式抓手
+        this.graspGripperFlag = false;
+        this.graspGripperLength = 6;
+        this.graspGripperWidth = 4;
+        this.graspGripperHeight = 0.4;
+        this.gripperLength = 1;
+        this.gripperHeight = 0.1;
+        this.gripperWidth = 0.6;
 
         this.preBracketHeight = this.bracketHeight;// 用于检测支架高度变化
         this.preBaseHeight = this.baseHeight;// 用于检测基座高度变化
@@ -106,7 +121,6 @@ export default class RoboticArm extends BaseEquipment {
         this.preLowerArmHeight = this.lowerArmHeight;// 用于检测小臂长度变化
         this.preEndEffectorHeight = this.endEffectorHeight;// 用于检测末端执行器高度变化
         this.preRoboticArmColor = this.roboticArmColor;// 用于检测颜色变化
-
 
         this._initStructure();
     }
@@ -175,9 +189,37 @@ export default class RoboticArm extends BaseEquipment {
         this.parts.smallAxis.add(smallAxis);
 
         // 吸附式抓手
-        this.parts.adsorptionGripper = new THREE.Group();
-        const adsorptionGripper = this._createAdsorptionGripper();
-        this.parts.adsorptionGripper.add(adsorptionGripper);
+        if (this.adsorptionGripperFlag) {
+            this.parts.adsorptionGripper = new THREE.Group();
+            const adsorptionGripper = this._createAdsorptionGripper();
+            this.parts.adsorptionGripper.add(adsorptionGripper);
+        }
+
+        // 抓取式抓手
+        if (this.graspGripperFlag) {
+            this.parts.graspGripper = new THREE.Group();
+            const graspGripper = this._createGraspGripper();
+            const griperX = this.graspGripperLength / 2 - this.gripperHeight / 2;
+            const griperY = this.gripperLength / 2 + this.graspGripperHeight / 2;
+            const griperZ = this.graspGripperWidth / 2 - this.gripperWidth / 2
+            const gripper01 = this._createGripper(griperX, griperY, griperZ);
+            const gripper02 = this._createGripper(-griperX, griperY, griperZ);
+            const gripper03 = this._createGripper(griperX, griperY, -griperZ);
+            const gripper04 = this._createGripper(-griperX, griperY, -griperZ);
+            const gripper05 = gripper01.clone();
+            gripper05.rotation.y = Math.PI / 2;
+            gripper05.position.set(griperX - this.gripperWidth / 2, griperY, griperZ + this.gripperWidth / 2);
+            const gripper06 = gripper02.clone();
+            gripper06.rotation.y = Math.PI / 2;
+            gripper06.position.set(-griperX + this.gripperWidth / 2, griperY, griperZ + this.gripperWidth / 2);
+            const gripper07 = gripper03.clone();
+            gripper07.rotation.y = Math.PI / 2;
+            gripper07.position.set(griperX - this.gripperWidth / 2, griperY, -griperZ - this.gripperWidth / 2);
+            const gripper08 = gripper04.clone();
+            gripper08.rotation.y = Math.PI / 2;
+            gripper08.position.set(-griperX + this.gripperWidth / 2, griperY, -griperZ - this.gripperWidth / 2);
+            this.parts.graspGripper.add(graspGripper, gripper01, gripper02, gripper03, gripper04, gripper05, gripper06, gripper07, gripper08);
+        }
 
         // 重新构建骨骼层级 - 关键修改
         this.bones.bracket = new THREE.Group();
@@ -190,7 +232,7 @@ export default class RoboticArm extends BaseEquipment {
         this.bones.endEffector = new THREE.Group();  // 末端执行器容器
         this.bones.bigAxis = new THREE.Group();         // 大转轴容器
         this.bones.smallAxis = new THREE.Group();        // 小转轴容器
-        this.bones.gripper = new THREE.Group();        // 吸附式抓手容器
+        this.bones.gripper = new THREE.Group();        // 抓手容器
 
         // 设置层级关系
 
@@ -245,13 +287,20 @@ export default class RoboticArm extends BaseEquipment {
         this.bones.smallAxis.add(this.parts.smallAxis);
         this.parts.smallAxis.position.y = this.endEffectorHeight + this.bigAxisHeight / 2; // 调整到末端执行器末端
 
-        // 吸附式抓手连接着小转轴
+        // 抓手连接着小转轴
         this.bones.smallAxis.add(this.bones.gripper);
-        this.bones.gripper.add(this.parts.adsorptionGripper);
-        this.parts.adsorptionGripper.position.set(0, this.endEffectorHeight + this.bigAxisHeight, 0); // 调整到末端执行器末端
+        if (this.adsorptionGripperFlag) {
+            this.bones.gripper.add(this.parts.adsorptionGripper);
+            this.parts.adsorptionGripper.position.set(0, this.endEffectorHeight + this.bigAxisHeight, 0); // 调整到末端执行器末端
+
+        } else if (this.graspGripperFlag) {
+            this.bones.gripper.add(this.parts.graspGripper);
+            this.parts.graspGripper.position.set(0, this.endEffectorHeight + this.bigAxisHeight + this.graspGripperHeight / 2, 0); // 调整到末端执行器末端
+        }
 
         this.group.add(this.bones.bracket);
 
+        this.group.userData.bracketHeight = this.bracketHeight;
         this.group.userData.baseHeight = this.baseHeight;
         this.group.userData.upperArmsFrustumBottomWidth = this.upperArmsFrustumBottomWidth;
         this.group.userData.lowerArmHeight = this.lowerArmHeight;
@@ -518,6 +567,22 @@ export default class RoboticArm extends BaseEquipment {
         return adsorptionGripper;
     }
 
+    // 抓取式抓手
+    _createGraspGripper() {
+        const gripperGeometry = new THREE.BoxGeometry(this.graspGripperLength, this.graspGripperHeight, this.graspGripperWidth);
+        const graspGripper = new THREE.Mesh(gripperGeometry, this.shareMaterials.bracket);
+        graspGripper.position.set(0, 0, 0); // 位置由关节节点控制
+        return graspGripper;
+    }
+
+    // 创建抓取式抓手的抓取点
+    _createGripper(x, y, z) {
+        const pointGeometry = new THREE.BoxGeometry(this.gripperHeight, this.gripperLength, this.gripperWidth);
+        const graspPoint = new THREE.Mesh(pointGeometry, this.shareMaterials.graspGripper);
+        graspPoint.position.set(x, y, z); // 位置由关节节点控制
+        return graspPoint;
+    }
+
     // 全结构更新方法
     _updateAllStructure() {
         // 移除所有旧组件
@@ -670,6 +735,89 @@ export default class RoboticArm extends BaseEquipment {
         });
     }
     
+    // 吸附箱子到机械臂抓手上
+    attachBox(box) {
+        if (!box || (!this.parts.adsorptionGripper && !this.parts.graspGripper)) {
+            console.warn("无法吸附: 箱子或抓手不存在");
+            return;
+        }
+
+        // 获取当前正在“承载”的抓手
+        const gripper = this.parts.adsorptionGripper || this.parts.graspGripper;
+
+        // 保存原始世界变换(位置 + 旋转 + 缩放)
+        box.updateMatrixWorld();
+        const worldMatrix = box.matrixWorld.clone();
+
+        // 保存原始父级和旋转状态
+        box.userData.originalParent = box.parent;
+        box.userData.originalQuaternion = box.quaternion.clone();
+
+        // 从原父级移除
+        if (box.parent) {
+            box.parent.remove(box);
+        }
+
+        // 添加到抓手组  ——自动跟随抓手移动
+        gripper.add(box);
+
+        // 将之前的世界变换转换为当前父对象（抓手）下的局部变换
+        gripper.updateMatrixWorld();
+        const invParentMatrix = new THREE.Matrix4().copy(gripper.matrixWorld).invert();
+        box.matrix.copy(invParentMatrix.multiply(worldMatrix));
+        box.matrix.decompose(box.position, box.quaternion, box.scale);
+
+        // 可选：微调相对位置，让箱子位于抓手中央
+        box.position.set(0, box.userData.height, 0);
+
+        this._currentBox = box;
+
+        return box;
+    }
+
+    // 释放箱子
+    releaseBox(targetWorldPosition = null) {
+        if (!this._currentBox) {
+            console.warn("没有吸附的箱子");
+            return null;
+        }
+
+        const box = this._currentBox;
+        
+        // 保存当前世界变换
+        box.updateMatrixWorld();
+        const worldMatrix = box.matrixWorld.clone();
+
+        // 从抓手移除
+        box.parent.remove(box);
+
+        // 如果指定了目标位置，将箱子移动到该位置
+        if (targetWorldPosition) {
+            box.position.copy(targetWorldPosition);
+        } else {
+            // 否则保持当前世界位置
+            box.matrix.copy(worldMatrix);
+            box.matrix.decompose(box.position, box.quaternion, box.scale);
+        }
+
+        // 恢复原始父级（如果存在）
+        if (box.userData.originalParent) {
+            box.userData.originalParent.add(box);
+        } else {
+            // 如果原始父级不存在，添加到场景
+            this.scene.add(box);
+        }
+
+        // 恢复原始旋转（可选）
+        // box.quaternion.copy(box.userData.originalQuaternion);
+
+        // 清除引用
+        const releasedBox = this._currentBox;
+        this._currentBox = null;
+
+        return releasedBox;
+    }
+
     // 使用 GSAP 时间线创建复杂动作序列
     gsapComplexAction(actionSequence, baseDuration = 1) {
         const tl = gsap.timeline();
@@ -689,6 +837,16 @@ export default class RoboticArm extends BaseEquipment {
                 tl.add(this.gsapRotateSmallAxis(action.angle, duration, action.ease), position);
             } else if (action.type === 'pose') {
                 tl.add(this.gsapSetPose(action.pose, duration, action.ease), position);
+            } else if (action.type === 'attach') {
+                // 在动作序列中添加吸附动作
+                tl.add(() => {
+                    this.attachBox(action.box);
+                }, position);
+            } else if (action.type === 'release') {
+                // 在动作序列中添加释放动作
+                tl.add(() => {
+                    this.releaseBox(action.targetPosition);
+                }, position);
             }
         });
         
