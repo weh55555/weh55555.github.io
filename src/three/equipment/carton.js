@@ -54,6 +54,13 @@ export default class Carton {
             this.parts.gap
         );
 
+        this.group.userData = {
+            length: this.cartonLength,
+            width: this.cartonWidth,
+            height: this.cartonHeight,
+            color: this.cartonColor
+        };
+
         this.group.name = "carton";
 
         this.scene.add(this.group);

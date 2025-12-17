@@ -158,6 +158,8 @@ const endEffectorHeight = ref(3.9);
 
 // 机械臂实例
 let roboticArm = null;
+// 箱子实例
+let carton = null;
 
 // 角度转换函数：度转弧度
 const degToRad = (degrees) => {
@@ -267,15 +269,11 @@ const testWristAnimation = () => {
 
 // 取货动画
 const testPickupAnimation = () => {
-    if (roboticArm) {
+    if (roboticArm && carton) {
         // 使用复杂动作序列
         const actionSequence = [
-            // { type: 'shoulder', angle: -85, duration: 2 },
-            // { type: 'elbow', angle: 85, duration: 1.5, delay: 0.5 },
-            // { type: 'wrist', angle: 95, duration: 1.5, delay: 0.5 },
-            // { type: 'smallAxis', angle: 5, duration: 2, delay: 0.5 },
-            // { type: 'pose', pose: { shoulder: -85, elbow: 85, wrist: 95, smallAxis: 5 }, duration: 2, delay: 0 },
             { type: 'pose', pose: { shoulder: -90, elbow: 89, wrist: 91, smallAxis: 0 }, duration: 2, delay: 0 },
+            { type: 'attach', box: carton.group, delay: 0.5 }, // 吸附箱子动作
         ];
         
         roboticArm.gsapComplexAction(actionSequence);
@@ -289,6 +287,7 @@ const testPutdownAnimation = () => {
         const actionSequence = [
             { type: 'pose', pose: { shoulder: -100, elbow: 70, wrist: 110, smallAxis: -10 }, duration: 2, delay: 0 },
             { type: 'pose', pose: { shoulder: 110, elbow: 105, wrist: 75, smallAxis: 105 }, duration: 3, delay: 1 },
+            { type: 'release', box: carton.group, delay: 0.5 }, // 吸附箱子动作
             { type: 'pose', pose: { shoulder: 0, elbow: 60, wrist: 116, smallAxis: 3 }, duration: 3, delay: 2 }// 回到基准姿态
         ];
         
@@ -342,7 +341,8 @@ onMounted(() => {
     conveyor.group.position.set(-10, 0, 0);
     scene.add(conveyor.group);
 
-    const carton = new Carton(scene);
+    // 创建箱子
+    carton = new Carton(scene);
     carton.group.position.set(-10, 4.5, 0);
     carton.group.rotation.set(0, Math.PI / 2, 0);
     scene.add(carton.group);

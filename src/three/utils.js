@@ -1,5 +1,7 @@
 // 封装工具集
 import * as THREE from "three";
+import Guardrail from "./equipment/guardrail";
+import Pallet from "./equipment/pallet";
 import SingleDeepShelf from "./equipment/ASRSShelf";
 import RollerConveyor from "./equipment/rollerConveyor";
 import CurvedRollerConveyor from "./equipment/curvedRollerConveyor";
@@ -559,6 +561,24 @@ export default class Utils {
       };
 
       switch (element.type) {
+        case "guardrail":
+          const guardrail = new Guardrail(scene, businessConfig);
+          guardrail.updateParameters(element.parameters);
+          guardrail.group.position.set(...element.position);
+          guardrail.group.rotation.set(...element.rotation);
+          guardrail.group.scale.set(...element.scale);
+          guardrail.group.__equipmentInstance = guardrail;
+          loadedDevice = guardrail;
+          break;
+        case "pallet":
+          const pallet = new Pallet(scene, businessConfig);
+          pallet.updateParameters(element.parameters);
+          pallet.group.position.set(...element.position);
+          pallet.group.rotation.set(...element.rotation);
+          pallet.group.scale.set(...element.scale);
+          pallet.group.__equipmentInstance = pallet;
+          loadedDevice = pallet;
+          break;
         case "singleDeepShelf":
           const singleDeepShelf = new SingleDeepShelf(scene, businessConfig);
           singleDeepShelf.updateParameters(element.parameters);
@@ -596,7 +616,6 @@ export default class Utils {
           if (element.parameters.isShowBrackets !== undefined) {
             rollerConveyor._hideAllBrackets(element.parameters.isShowBrackets); 
           }
-          console.log(rollerConveyor);
           break;
         case "curvedRollerConveyor":
           const curvedRollerConveyor = new CurvedRollerConveyor(scene, businessConfig);

@@ -199,6 +199,8 @@ export default class Pallet {
         this.group.userData.palletWidth = this.palletWidth;
         this.group.userData.palletLength = this.palletLength;
         this.group.userData.palletHeight = this.palletHeight;
+        this.group.userData.palletAngle = this.palletAngle;
+        this.group.userData.materialType = this.materialType;
         this.group.name = "pallet"
 
         this.scene.add(this.group);
@@ -251,6 +253,23 @@ export default class Pallet {
                 child.material.dispose();
             }
         });
+    }
+
+    // 导入方法的重构托盘属性
+    updateParameters(params) {
+        if (params.palletWidth) this.palletWidth = params.palletWidth;
+        if (params.palletLength) this.palletLength = params.palletLength;
+        if (params.palletHeight) this.palletHeight = params.palletHeight;
+        if (params.palletAngle) this.palletAngle = params.palletAngle;
+        if (params.materialType) this.materialType = params.materialType;
+
+        // 触发结构重建
+        this._updateAllStructure();
+
+        this.prePalletLength = this.palletLength;
+        this.prePalletWidth = this.palletWidth;
+        this.prePalletHeight = this.palletHeight;
+        this.prePalletAngle = this.palletAngle;
     }
 
     // 创建面板

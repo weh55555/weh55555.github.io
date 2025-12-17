@@ -90,6 +90,14 @@ export default class Guardrail {
             this.parts.guardrails,// 护栏
         );
 
+        this.group.userData = {
+            lowerColumnHeight: this.lowerColumnHeight,
+            upperColumnHeight: this.upperColumnHeight,
+            guardrailWidth: this.guardrailWidth,
+            guardrailAngle: this.guardrailAngle,
+            guardrailColor: this.guardrailColor,
+        }
+
         this.group.name = "guardrail";
 
         this.scene.add(this.group);
@@ -209,5 +217,26 @@ export default class Guardrail {
                 child.material.dispose();
             }
         });
+    }
+
+    // 导入方法的重构护栏属性
+    updateParameters(params) {
+        if (params.lowerColumnHeight) this.lowerColumnHeight = params.lowerColumnHeight;
+        if (params.upperColumnHeight) this.upperColumnHeight = params.upperColumnHeight;
+        if (params.guardrailWidth) this.guardrailWidth = params.guardrailWidth;
+        if (params.guardrailAngle) this.guardrailAngle = params.guardrailAngle;
+        if (params.guardrailColor) {
+            this.shareMaterials.frame.color.set(params.guardrailColor);
+            this.guardrailColor = params.guardrailColor;
+        }   
+        
+        // 触发结构重建
+        this._updateAllStructure();
+
+        this.prelowerColumnHeight = this.lowerColumnHeight; // 用于检测下立柱高度变化
+        this.preUpperColumnHeight = this.upperColumnHeight; // 用于检测上立柱高度变化
+        this.preGuardrailWidth = this.guardrailWidth; // 用于检测护栏宽度变化
+        this.preGuardrailAngle = this.guardrailAngle; // 用于检测护栏角度变化
+        this.preGuardrailColor = this.guardrailColor;// 用于检测护栏颜色变化
     }
 }

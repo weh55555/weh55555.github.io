@@ -40,7 +40,7 @@
                                 </div>
                                 <div>
                                     <span class="demonstration">导入场景</span>
-                                    <input type="file" @change="loadScene($event.target.files[0])" />
+                                    <input type="file" @change="loadScene($event.target.files[0])" accept=".json" />
                                 </div>
                                 <div>
                                     <el-button type="primary" text size="small"
@@ -470,25 +470,55 @@
                             </div>
                             <div class="equipment" v-show="visible.roboticArm">
                                 <h2>机械臂</h2>
+                                <span class="demonstration">肩关节角度</span>
+                                <div>
+                                    <el-slider v-model="roboticArm.shoulderAngle" :min="0" :max="360" :step="1"
+                                        show-input size="small" @input="changeRoboticArmAngle()" />
+                                </div>
+                                <span class="demonstration">肘关节角度</span>
+                                <div>
+                                    <el-slider v-model="roboticArm.elbowAngle" :min="0" :max="360" :step="1"
+                                        show-input size="small" @input="changeRoboticArmAngle()" />
+                                </div>
+                                <span class="demonstration">腕关节角度</span>
+                                <div>
+                                    <el-slider v-model="roboticArm.wristAngle" :min="0" :max="360" :step="1"
+                                        show-input size="small" @input="changeRoboticArmAngle()" />
+                                </div>
+                                <span class="demonstration">小轴角度</span>
+                                <div>
+                                    <el-slider v-model="roboticArm.smallAxisAngle" :min="0" :max="360" :step="1"
+                                        show-input size="small" @input="changeRoboticArmAngle()" />
+                                </div>
+                                <span class="demonstration">支架高度</span>
+                                <div>
+                                    <el-slider v-model="roboticArm.bracketHeight" :min="1.2" :max="5" :step="0.1"
+                                        show-input size="small" @input="changeRoboticArmParams()" />
+                                </div>
                                 <span class="demonstration">基座高度</span>
                                 <div>
                                     <el-slider v-model="roboticArm.baseHeight" :min="1.2" :max="5" :step="0.1"
-                                        show-input size="small" @input="changeRoboticArm()" />
+                                        show-input size="small" @input="changeRoboticArmParams()" />
                                 </div>
                                 <span class="demonstration">大臂长度</span>
                                 <div>
-                                    <el-slider v-model="roboticArm.upperArmsFrustumBottomWidth" :min="4" :max="8"
-                                        :step="0.1" show-input size="small" @input="changeRoboticArm()" />
+                                    <el-slider v-model="roboticArm.upperArmsFrustumBottomWidth" :min="4" :max="10"
+                                        :step="0.1" show-input size="small" @input="changeRoboticArmParams()" />
                                 </div>
                                 <span class="demonstration">小臂长度</span>
                                 <div>
-                                    <el-slider v-model="roboticArm.lowerArmHeight" :min="3" :max="5" :step="0.1"
-                                        show-input size="small" @input="changeRoboticArm()" />
+                                    <el-slider v-model="roboticArm.lowerArmHeight" :min="3" :max="10" :step="0.1"
+                                        show-input size="small" @input="changeRoboticArmParams()" />
                                 </div>
                                 <span class="demonstration">末端执行器长度</span>
                                 <div>
-                                    <el-slider v-model="roboticArm.endEffectorHeight" :min="3" :max="5" :step="0.1"
-                                        show-input size="small" @input="changeRoboticArm()" />
+                                    <el-slider v-model="roboticArm.endEffectorHeight" :min="3" :max="10" :step="0.1"
+                                        show-input size="small" @input="changeRoboticArmParams()" />
+                                </div>
+                                <span class="demonstration">机械臂颜色</span>
+                                <div>
+                                    <el-color-picker v-model="roboticArm.roboticArmColor" :predefine="predefineColors"
+                                        color-format="hex" @change="changeRoboticArmParams()" />
                                 </div>
                             </div>
                         </div>
@@ -778,10 +808,16 @@ const curvedRollerConveyor = reactive({
     conveyorAngle: 0,
 });
 const roboticArm = reactive({
+    bracketHeight: 3,
     baseHeight: 2.1,
     upperArmsFrustumBottomWidth: 4.2,
     lowerArmHeight: 3.0,
     endEffectorHeight: 3.9,
+    shoulderAngle: 0,
+    elbowAngle: 40,
+    wristAngle: 90,
+    smallAxisAngle: 0,
+    roboticArmColor: '#fe9154',
 });
 const visible = reactive({
     globalSetting: true,
@@ -828,6 +864,16 @@ const pointPickerDebug = reactive({
 });
 // 设备序列化配置表
 const EQUIPMENT_SERIALIZERS = {
+    guardrail: {
+        paramKeys: [
+            'lowerColumnHeight', 'upperColumnHeight', 'guardrailWidth', 'guardrailAngle', 'guardrailColor',
+        ]
+    },
+    pallet: {
+        paramKeys: [
+            'palletWidth', 'palletLength', 'palletHeight', 'palletAngle', 'materialType',
+        ]
+    },
     singleDeepShelf: {
         paramKeys: [
             'storageLength', 'storageWidth', 'storageHeight',
@@ -861,7 +907,7 @@ const EQUIPMENT_SERIALIZERS = {
     },
     roboticArm: {
         paramKeys: [
-            'baseHeight', 'upperArmsFrustumBottomWidth', 'lowerArmHeight', 'endEffectorHeight'
+            'bracketHeight', 'baseHeight', 'upperArmsFrustumBottomWidth', 'lowerArmHeight', 'endEffectorHeight'
         ]
     },
 };
@@ -1408,7 +1454,7 @@ const copyEquipment = () => {
                 // 4. 添加到列表
                 sceneData.equipmentList.push(equipmentData);
 
-                utils.loadShelfFromJSON(scene, sceneData.equipmentList, draggableObjects);
+                utils.loadShelfFromJSON(physics, scene, sceneData.equipmentList, draggableObjects);
 
                 popOver.contextMenuVisible = false
             }
@@ -1587,6 +1633,7 @@ function enablePointPickerDebug() {
     canvas.addEventListener('mousemove', pointPickerDebug.mouseMoveListener);
 }
 
+// 计算当前鼠标位置
 function calculateMouseRay(event, camera, renderer) {
     const rect = renderer.domElement.getBoundingClientRect();
     const mouse = new THREE.Vector2(
@@ -1663,6 +1710,7 @@ async function storageDialog() {
     }
 }
 
+// 出库动画
 async function outStorageDialog() {
     popOver.outStorageDialogVisible = false;
 
@@ -1894,6 +1942,7 @@ function saveScene(fileName = 'scene.json') {
 
                 // 4. 添加到列表
                 sceneData.equipmentList.push(equipmentData);
+
             }
         })
 
@@ -2329,19 +2378,56 @@ function changeCurvedRollerConveyorCurveParam() {
 }
 
 // 修改机械臂参数
-function changeRoboticArm() {
+function changeRoboticArmParams() {
     if (currentEquipment instanceof RoboticArm) {
+        currentEquipment.bracketHeight = roboticArm.bracketHeight; // 更新机械臂支架高度
         currentEquipment.baseHeight = roboticArm.baseHeight; // 更新机械臂基座长度
         currentEquipment.upperArmsFrustumBottomWidth = roboticArm.upperArmsFrustumBottomWidth; // 更新机械臂大臂长度
         currentEquipment.lowerArmHeight = roboticArm.lowerArmHeight; // 更新机械臂小臂长度
         currentEquipment.endEffectorHeight = roboticArm.endEffectorHeight; // 更新机械臂末端执行器长度
+        currentEquipment.roboticArmColor = roboticArm.roboticArmColor; // 更新机械臂颜色
         currentEquipment.update(); // 调用 update 方法
     } else {
         console.warn('Current equipment is not a MechanicalArm.');
     }
 }
 
+// 修改机械臂角度
+function changeRoboticArmAngle() {
+    if (currentEquipment instanceof RoboticArm) {
+        currentEquipment.rotateShoulder(roboticArm.shoulderAngle); // 更新机械臂肩关节角度
+        currentEquipment.rotateElbow(roboticArm.elbowAngle); // 更新机械臂肘关节角度
+        currentEquipment.rotateWrist(roboticArm.wristAngle); // 更新机械臂腕关节角度
+        currentEquipment.rotateSmallAxis(roboticArm.smallAxisAngle); // 更新机械臂小轴角度
+    } else {
+        console.warn('Current equipment is not a RoboticArm.');
+    }
+}
+
 onMounted(() => {
+    // 检测src目录下的JSON文件并自动加载
+    try {
+        // 使用Vite的import.meta.glob动态导入src目录下的所有JSON文件
+        const jsonModules = import.meta.glob('../*.json', { eager: true });
+        
+        // 遍历所有导入的JSON文件
+        for (const [path, module] of Object.entries(jsonModules)) {
+            console.log(`Found JSON file: ${path}`);
+            
+            // 将JSON内容转换为File对象
+            const jsonContent = JSON.stringify(module.default, null, 2);
+            const blob = new Blob([jsonContent], { type: 'application/json' });
+            const fileName = path.split('/').pop(); // 获取文件名
+            const file = new File([blob], fileName, { type: 'application/json' });
+            
+            // 调用loadScene方法加载场景
+            loadScene(file);
+            break; // 只加载第一个找到的JSON文件
+        }
+    } catch (error) {
+        console.log('No JSON files found in src directory or error loading files:', error);
+    }
+
     // 初始化物理引擎
     physics = markRaw(new Physics({
         gravity: new THREE.Vector3(0, -9.82, 0),
