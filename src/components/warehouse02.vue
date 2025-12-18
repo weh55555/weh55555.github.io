@@ -10,7 +10,7 @@
                     <el-splitter-panel size="50%">
                         <div class="demo-panel">
                             <el-tree style="max-width: 600px" :data="data" node-key="id" @node-click="handleNodeClick"
-                                draggable @node-drag-start="onDragStart" />
+                                draggable @node-drag-start="onTreeNodeDragStart" />
                         </div>
                     </el-splitter-panel>
 
@@ -497,7 +497,7 @@
                                 </div>
                                 <span class="demonstration">基座高度</span>
                                 <div>
-                                    <el-slider v-model="roboticArm.baseHeight" :min="1.2" :max="5" :step="0.1"
+                                    <el-slider v-model="roboticArm.baseHeight" :min="1.2" :max="10" :step="0.1"
                                         show-input size="small" @input="changeRoboticArmParams()" />
                                 </div>
                                 <span class="demonstration">大臂长度</span>
@@ -548,6 +548,85 @@
             <el-button size="small" type="primary" @click="openEquipmentDetailDialogForm">详情</el-button>
         </div>
     </el-popover>
+
+    <div class="control-panel" v-show="visible.roboticArm">
+        <h3>机械臂动作录制</h3>        
+        <button class="reset-action-group" @click="setInitialPose">重置初始姿态</button>
+        <button @click="resetToInitialPose">回到初始姿态</button>
+        <button @click="recordAction">记录当前动作</button>
+        <button @click="playRecordedActions">播放当前动作组</button>
+        <button class="save-action-group" @click="saveActionGroup">保存当前动作组</button>
+        <button class="save-action-group" @click="saveRecordedActions">保存动作组列表</button>
+
+        <!-- 动作记录显示区域 -->
+        <div class="action-records">
+            <h4>当前动作组</h4>
+            <div class="record-list" v-if="actionRecords.records.length > 0">
+                <div 
+                    v-for="record in actionRecords.records.filter(r => r.equipmentId === currentEquipment?.equipmentId)" 
+                    :key="record.id"
+                    class="record-item"
+                    draggable="true"
+                    @dragstart="onDragStart(record)"
+                    @dragover.prevent
+                    @drop="onActionRecordDrop($event, record)"
+                    @mouseenter="(event) => showTooltip(record, event)"
+                    @mouseleave="hideTooltip"
+                    @click="loadAction(record)"
+                >
+                    <div class="record-header">
+                        <span class="record-name">{{ record.name }}</span>
+                        <button class="delete-btn" 
+                                @click="deleteRecord(record.id)"
+                                @mouseenter="hideTooltip"
+                                @mouseleave="(event) => { if (event.relatedTarget && event.relatedTarget.closest('.record-item')) { showTooltip(record, event); } }">
+                            删除
+                        </button>
+                        <div class="delay-input-container">
+                            <span>延时:</span>
+                            <input type="number" 
+                                   v-model.number="record.delay" 
+                                   min="0" 
+                                   step="0.1" 
+                                   placeholder="s"
+                                   class="delay-input"
+                                   @click.stop.prevent>
+                        </div>
+                    </div>
+                    <div class="record-details">
+                        <div :data-value="record.shoulderAngle">肩关节角度:</div>
+                        <div :data-value="record.elbowAngle">肘关节角度:</div>
+                        <div :data-value="record.wristAngle">腕关节角度:</div>
+                        <div :data-value="record.smallAxisAngle">小轴角度:</div>
+                    </div>
+                </div>
+            </div>
+            <div class="empty-records" v-else>
+                暂无动作
+            </div>
+        
+        <!-- 历史动作组显示区域 -->
+        <div class="action-records">
+            <h4>动作组列表</h4>
+            <div class="record-list" v-if="localHistoricalActionGroups && localHistoricalActionGroups.groups && Object.keys(localHistoricalActionGroups.groups).length > 0">
+                <div 
+                    v-for="(value, key) in localHistoricalActionGroups.groups" 
+                    :key="key"
+                    class="record-item"
+                    @click="loadHistoricalActionGroup(key)"
+                >
+                    <div class="record-header">
+                        <span class="record-name">动作名：{{ key }}</span>
+                        <button class="delete-btn" @click.stop="deleteHistoricalActionGroup(key)">删除</button>
+                    </div>
+                </div>
+            </div>
+            <div class="empty-records" v-else>
+                暂无动作组列表
+            </div>
+        </div>
+    </div>
+    </div>
 
 
     <!-- 入库动画弹出框 -->
@@ -613,6 +692,18 @@
     <!-- 设备对话框管理器 -->
     <EquipmentDialogManager :equipment-type="dialogEquipmentType" :equipment-data="dialogEquipmentData"
         :visible="dialogVisible" @update:visible="dialogVisible = $event" />
+
+    <!-- 悬浮框显示区域 -->
+    <div 
+        v-if="tooltip.visible" 
+        class="tooltip"
+        :style="{ top: tooltip.y + 'px', left: tooltip.x + 'px' }"
+    >
+        <div>肩关节角度: {{ tooltip.data.shoulderAngle }}°</div>
+        <div>肘关节角度: {{ tooltip.data.elbowAngle }}°</div>
+        <div>腕关节角度: {{ tooltip.data.wristAngle }}°</div>
+        <div>小轴角度: {{ tooltip.data.smallAxisAngle }}°</div>
+    </div>
 </template>
 
 <script setup>
@@ -850,6 +941,28 @@ const popOver = reactive({
     column: null,
     row: null,
 });
+
+// 悬浮框相关数据
+const tooltip = reactive({
+    visible: false,
+    data: {},
+    x: 0,
+    y: 0
+});
+
+// 动作记录相关数据
+const actionRecords = reactive({
+    records: [], // 存储记录的动作
+    counter: 0,  // 动作计数器
+});
+
+// 本地历史动作组数据
+const localHistoricalActionGroups = reactive({
+    groups: {}, // 存储本地历史动作组
+});
+
+// 拖动相关变量
+let draggedRecord = null;
 const guardrailProperty = reactive({
     showView: false,
     direction: null,
@@ -907,7 +1020,9 @@ const EQUIPMENT_SERIALIZERS = {
     },
     roboticArm: {
         paramKeys: [
-            'bracketHeight', 'baseHeight', 'upperArmsFrustumBottomWidth', 'lowerArmHeight', 'endEffectorHeight'
+            'bracketHeight', 'baseHeight', 'upperArmsFrustumBottomWidth', 'lowerArmHeight', 'endEffectorHeight',
+            'initialShoulderAngle', 'initialElbowAngle', 'initialWristAngle', 'initialSmallAxisAngle',
+            'actionGroup'
         ]
     },
 };
@@ -918,7 +1033,7 @@ let scene, camera, renderer, utils, dragControls, currentEquipment, selectedMesh
 
 const draggableObjects = [];
 
-const onDragStart = (item, event) => {
+const onTreeNodeDragStart = (item, event) => {
     event.dataTransfer.setData('equipmentType', item.data.type);
 };
 
@@ -1302,12 +1417,34 @@ function selectEquipment(group) {
             break;
         case 'roboticArm':
             if (currentEquipment instanceof RoboticArm) {
+                if (currentEquipment.shouldersAngle !== null){
+                    roboticArm.shoulderAngle = currentEquipment.shouldersAngle; // 更新肩关节角度
+                } else {
+                    roboticArm.shoulderAngle = currentEquipment.initialShoulderAngle; // 更新肩关节角度
+                }
+                if (currentEquipment.elbowsAngle !== null){
+                    roboticArm.elbowAngle = currentEquipment.elbowsAngle; // 更新肘关节角度
+                } else {
+                    roboticArm.elbowAngle = currentEquipment.initialElbowAngle; // 更新肘关节角度
+                }
+                if (currentEquipment.wristsAngle !== null){
+                    roboticArm.wristAngle = currentEquipment.wristsAngle; // 更新手腕角度
+                } else {
+                    roboticArm.wristAngle = currentEquipment.initialWristAngle; // 更新手腕角度
+                }
+                if (currentEquipment.smallAxisesAngle !== null){
+                    roboticArm.smallAxisAngle = currentEquipment.smallAxisesAngle; // 更新小轴角度
+                } else {
+                    roboticArm.smallAxisAngle = currentEquipment.initialSmallAxisAngle; // 更新小轴角度
+                }
+                roboticArm.bracketHeight = currentEquipment.bracketHeight; // 更新机械臂基座长度
                 roboticArm.baseHeight = currentEquipment.baseHeight; // 更新机械臂基座长度
                 roboticArm.upperArmsFrustumBottomWidth = currentEquipment.upperArmsFrustumBottomWidth; // 更新机械臂长度
                 roboticArm.lowerArmHeight = currentEquipment.lowerArmHeight; // 更新小臂长度
                 roboticArm.endEffectorHeight = currentEquipment.endEffectorHeight; // 更新末端执行器长度
             }
             visible.roboticArm = true;
+            syncHistoricalActionGroups(); // 同步历史动作组到本地
             break;
         default:
             visible.globalSetting = true; // 未知设备显示全局设置
@@ -1581,6 +1718,7 @@ const handleNodeClick = (node) => {
         }
         if (node.type === 'roboticArm') {
             visible.roboticArm = true;
+            syncHistoricalActionGroups(); // 同步历史动作组到本地
         }
     } else {
         visible.globalSetting = true;
@@ -1746,6 +1884,340 @@ async function outStorageDialog() {
     } catch (error) {
         console.error('出库动画执行过程中出错:', error);
     }
+}
+
+// 记录机械臂当前动作
+function recordAction() {
+    actionRecords.counter++;
+    const newRecord = {
+        id: actionRecords.counter,
+        shoulderAngle: roboticArm.shoulderAngle,
+        elbowAngle: roboticArm.elbowAngle,
+        wristAngle: roboticArm.wristAngle,
+        smallAxisAngle: roboticArm.smallAxisAngle,
+        equipmentId: currentEquipment?.equipmentId,
+        delay: 2, // 默认延时为0秒
+    };
+    actionRecords.records.push(newRecord);
+    updateActionNames(); // 更新名称以确保编号正确
+}
+
+// 更新动作记录名称，保持编号连续性
+function updateActionNames() {
+    // 按equipmentId分组记录
+    const recordsByEquipment = actionRecords.records.reduce((groups, record) => {
+        const equipmentId = record.equipmentId;
+        if (!groups[equipmentId]) {
+            groups[equipmentId] = [];
+        }
+        groups[equipmentId].push(record);
+        return groups;
+    }, {});
+    
+    // 对每个分组内的记录保持当前顺序进行独立编号
+    for (const equipmentId in recordsByEquipment) {
+        // 直接使用当前数组的顺序，不进行额外排序，尊重拖拽排序结果
+        recordsByEquipment[equipmentId].forEach((record, index) => {
+            record.name = `动作${index + 1}`;
+        });
+    }
+}
+
+// 删除动作记录
+function deleteRecord(recordId) {
+    const index = actionRecords.records.findIndex(record => record.id === recordId);
+    if (index !== -1) {
+        actionRecords.records.splice(index, 1);
+        updateActionNames(); // 更新剩余记录的名称
+    }
+}
+
+// 加载动作记录到机械臂
+function loadAction(record) {
+    if (currentEquipment instanceof RoboticArm) {
+        let delay = 0;
+        if (record.id == 1) {
+            resetToInitialPose();
+            delay = 2;
+        }
+        const actionSequence = [
+            { type: 'pose', pose: { 
+                shoulder: record.shoulderAngle, 
+                elbow: record.elbowAngle, 
+                wrist: record.wristAngle, 
+                smallAxis: record.smallAxisAngle 
+            }, duration: 2, delay: delay },
+        ];
+        currentEquipment.gsapComplexAction(actionSequence);
+        roboticArm.shoulderAngle = record.shoulderAngle;
+        roboticArm.elbowAngle = record.elbowAngle;
+        roboticArm.wristAngle = record.wristAngle;
+        roboticArm.smallAxisAngle = record.smallAxisAngle;
+    }
+}
+
+// 拖动开始
+function onDragStart(record) {
+    draggedRecord = record;
+}
+
+// 拖动结束，处理排序
+function onActionRecordDrop(event, targetRecord) {
+    if (!draggedRecord) return;
+    
+    const draggedIndex = actionRecords.records.findIndex(r => r.id === draggedRecord.id);
+    const targetIndex = actionRecords.records.findIndex(r => r.id === targetRecord.id);
+    
+    if (draggedIndex !== -1 && targetIndex !== -1 && draggedIndex !== targetIndex) {
+        // 从原位置移除
+        actionRecords.records.splice(draggedIndex, 1);
+        // 插入到新位置
+        actionRecords.records.splice(targetIndex, 0, draggedRecord);
+        updateActionNames(); // 更新排序后的记录名称
+    }
+    
+    draggedRecord = null;
+}
+
+// 显示悬浮框
+function showTooltip(record, event) {
+    // 检查鼠标是否悬浮在删除按钮上，如果是则不显示悬浮框
+    if (event.target.matches('.delete-btn') || event.target.closest('.delete-btn')) {
+        return;
+    }
+    
+    tooltip.data = {
+        shoulderAngle: record.shoulderAngle,
+        elbowAngle: record.elbowAngle,
+        wristAngle: record.wristAngle,
+        smallAxisAngle: record.smallAxisAngle
+    };
+    // 设置悬浮框位置（鼠标位置稍微偏移，避免遮挡）
+    tooltip.x = event.clientX + 10;
+    tooltip.y = event.clientY + 10;
+    tooltip.visible = true;
+}
+
+// 隐藏悬浮框
+function hideTooltip() {
+    tooltip.visible = false;
+}
+
+// 回到初始姿态
+function resetToInitialPose() {
+    if (currentEquipment instanceof RoboticArm) {
+        const actionSequence = [
+            { type: 'pose', pose: { 
+                shoulder: currentEquipment.initialShoulderAngle, 
+                elbow: currentEquipment.initialElbowAngle, 
+                wrist: currentEquipment.initialWristAngle, 
+                smallAxis: currentEquipment.initialSmallAxisAngle 
+            }, duration: 2, delay: 0 },
+        ];
+        currentEquipment.gsapComplexAction(actionSequence);
+        currentEquipment.shouldersAngle = null;
+        currentEquipment.elbowsAngle = null;
+        currentEquipment.wristsAngle = null;
+        currentEquipment.smallAxisAngle = null;
+        roboticArm.shoulderAngle = currentEquipment.initialShoulderAngle;
+        roboticArm.elbowAngle = currentEquipment.initialElbowAngle;
+        roboticArm.wristAngle = currentEquipment.initialWristAngle;
+        roboticArm.smallAxisAngle = currentEquipment.initialSmallAxisAngle;
+    } else {
+        console.warn('Current equipment is not a RoboticArm.');
+    }
+}
+
+// 设置机械臂初始姿态
+function setInitialPose() {
+      ElMessageBox.confirm(
+        '是否确认重置该机械臂初始姿态？',
+        '初始姿态重置',
+        {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning',
+        }
+      ).then(() => {
+            if (currentEquipment instanceof RoboticArm) {
+                currentEquipment.initialShoulderAngle = roboticArm.shoulderAngle;
+                currentEquipment.initialElbowAngle = roboticArm.elbowAngle;
+                currentEquipment.initialWristAngle = roboticArm.wristAngle;
+                currentEquipment.initialSmallAxisAngle = roboticArm.smallAxisAngle;
+                currentEquipment.update(); // 调用 update 方法
+            } else {
+                console.warn('Current equipment is not a MechanicalArm.');
+            }
+          ElMessage({
+            type: 'success',
+            message: '初始姿态重置成功',
+          })
+        })
+        .catch(() => {
+          ElMessage({
+            type: 'info',
+            message: '撤销当次修改',
+          })
+        })
+}
+
+// 播放记录中的动作
+function playRecordedActions() {
+    if (actionRecords.records.length === 0) {
+        ElMessage({
+            type: 'warning',
+            message: '暂无动作,无法播放',
+        });
+        return;
+    }
+    // 过滤出当前机械臂的动作记录
+    let delay = 0;
+    const currentArmRecords = actionRecords.records.filter(record => record.equipmentId === currentEquipment?.equipmentId);
+    const actionSequence = [];
+    
+    for (const record of currentArmRecords) {
+        actionSequence.push({
+            type: 'pose', pose: { 
+                shoulder: record.shoulderAngle, 
+                elbow: record.elbowAngle, 
+                wrist: record.wristAngle, 
+                smallAxis: record.smallAxisAngle 
+            }, duration: 2, delay: delay
+        });
+        // 使用动作记录中设置的delay值，并加上2秒的动作执行时间
+        delay += (record.delay || 0);
+    }
+    
+    // 循环结束后一次性执行所有动作
+    if (actionSequence.length > 0) {
+        currentEquipment.gsapComplexAction(actionSequence);
+    }
+}
+
+// 同步历史动作组到本地
+function syncHistoricalActionGroups() {
+    // 从currentEquipment同步历史动作组到本地
+    if (currentEquipment && currentEquipment.group && currentEquipment.group.userData && currentEquipment.group.userData.actionGroup) {
+        localHistoricalActionGroups.groups = {...currentEquipment.group.userData.actionGroup};
+    }
+}
+
+// 删除历史动作组
+function deleteHistoricalActionGroup(key) {
+    // 从本地历史动作组中删除
+    if (localHistoricalActionGroups && localHistoricalActionGroups.groups && localHistoricalActionGroups.groups[key]) {
+        delete localHistoricalActionGroups.groups[key];
+        console.log(`历史动作组：${key} 已从本地删除`);
+    }
+    
+    ElMessage({
+        type: 'success',
+        message: `历史动作组：${key} 已删除`,
+    })
+}
+
+// 加载指定的历史动作组
+function loadHistoricalActionGroup(key) {
+    if (localHistoricalActionGroups && localHistoricalActionGroups.groups && localHistoricalActionGroups.groups[key]) {
+        const historicalActionGroup = localHistoricalActionGroups.groups[key];
+        if (historicalActionGroup) {
+            // 清空当前动作记录
+            actionRecords.records = [];
+            
+            // 加载历史动作组中的动作
+            for (const record of historicalActionGroup) {
+                // 为每个历史动作创建新记录
+                actionRecords.counter++;
+                actionRecords.records.push({
+                    id: actionRecords.counter,
+                    name: `动作${actionRecords.records.length + 1}`,
+                    shoulderAngle: record.shoulderAngle,
+                    elbowAngle: record.elbowAngle,
+                    wristAngle: record.wristAngle,
+                    smallAxisAngle: record.smallAxisAngle,
+                    equipmentId: currentEquipment?.equipmentId,
+                    delay: record.delay || 0
+                });
+            }
+            
+            ElMessage.success(`已加载历史动作组: ${key}`);
+        }
+    }
+}
+
+// 保存当前动作组
+function saveActionGroup() {
+    const currentArmRecords = actionRecords.records.filter(record => record.equipmentId === currentEquipment?.equipmentId);
+    if (currentArmRecords.length === 0) {
+        ElMessage({
+            type: 'warning',
+            message: '当前机械臂没有记录的动作,无法保存',
+        });
+        return;
+    }
+    ElMessageBox.prompt('请输入该动作组名称', '提示', {
+        confirmButtonText: '保存',
+        cancelButtonText: '撤销',
+    })
+    .then(({ value }) => {
+        // 保存到本地历史动作组
+        localHistoricalActionGroups.groups[value] = [...currentArmRecords]; // 创建深拷贝
+        
+        // 确保currentEquipment中也有对应的历史动作组结构
+        if (currentEquipment && currentEquipment.group && currentEquipment.group.userData) {
+            if (!currentEquipment.group.userData.actionGroup) {
+                currentEquipment.group.userData.actionGroup = {};
+            }
+            
+            // 将新的动作组添加到currentEquipment
+            currentEquipment.group.userData.actionGroup[value] = [...currentArmRecords];
+        }
+        ElMessage({
+            type: 'success',
+            message: `动作组：${value},保存成功`,
+        })
+    })
+    .catch(() => {
+        ElMessage({
+            type: 'info',
+            message: '撤销保存',
+        })
+    })
+}
+
+// 保存当前动作组列表
+function saveRecordedActions() {
+
+    ElMessageBox.confirm(
+        '确认保存所有动作组列表到当前设备吗？',
+        '注意',
+        {
+        confirmButtonText: '保存',
+        cancelButtonText: '撤销',
+        type: 'warning',
+        }
+    )
+        .then(() => {
+        if (currentEquipment && currentEquipment.group && currentEquipment.group.userData) {
+            // 确保actionGroup存在
+            if (!currentEquipment.group.userData.actionGroup) {
+                currentEquipment.group.userData.actionGroup = {};
+            }
+            
+            // 将本地历史动作组统一保存到currentEquipment
+            currentEquipment.group.userData.actionGroup = {...localHistoricalActionGroups.groups};
+        }
+        ElMessage({
+            type: 'success',
+            message: '所有动作组列表已保存到当前设备',
+        })
+        })
+        .catch(() => {
+        ElMessage({
+            type: 'info',
+            message: '撤销保存',
+        })
+        })
 }
 
 
@@ -1947,7 +2419,8 @@ function saveScene(fileName = 'scene.json') {
         })
 
         // 导出为 JSON 文件
-        const blob = new Blob([JSON.stringify(sceneData, null, 2)], { type: 'application/json' });
+        // const blob = new Blob([JSON.stringify(sceneData, null, 2)], { type: 'application/json' });
+        const blob = new Blob([JSON.stringify(sceneData)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -2415,7 +2888,8 @@ onMounted(() => {
             console.log(`Found JSON file: ${path}`);
             
             // 将JSON内容转换为File对象
-            const jsonContent = JSON.stringify(module.default, null, 2);
+            // const jsonContent = JSON.stringify(module.default, null, 2);
+            const jsonContent = JSON.stringify(module.default);
             const blob = new Blob([jsonContent], { type: 'application/json' });
             const fileName = path.split('/').pop(); // 获取文件名
             const file = new File([blob], fileName, { type: 'application/json' });
@@ -2589,4 +3063,319 @@ onMounted(() => {
 }
 
 /* 入库弹出框动画 */
+.control-panel {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    background: rgba(255, 255, 255, 0.9);
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    z-index: 10;
+    min-width: 250px;
+    max-width: 400px;
+    max-height: 90vh;
+    overflow-y: auto;
+}
+
+.control-panel h3 {
+    margin: 0 0 15px 0;
+    color: #333;
+    font-size: 18px;
+    text-align: center;
+}
+.control-panel button {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    padding: 10px 20px;
+    background: #2196F3;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    z-index: 10;
+}
+
+.control-panel button:hover {
+    background: #0b7dda;
+}
+
+/* 按钮颜色定制 */
+/* 重置动作组列表 - 绿色 */
+.control-panel button.reset-action-group {
+    background-color: #f57c00;
+    color: white;
+}
+
+.control-panel button.reset-action-group:hover {
+    background-color: #f57c00;
+}
+
+/* 保存动作组列表 - 绿色 */
+.control-panel button.save-action-group {
+    background-color: #4CAF50;
+    color: white;
+}
+
+.control-panel button.save-action-group:hover {
+    background-color: #388e3c;
+}
+
+.control-panel button {
+    display: block;
+    width: 100%;
+    padding: 8px;
+    background: #2196F3;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: background 0.3s;
+    margin-top: 8px;
+    position: relative;
+    top: auto;
+    left: auto;
+    z-index: auto;
+}
+
+.control-panel button:hover {
+    background: #0b7dda;
+}
+
+/* 动作记录样式 */
+.action-records {
+    margin-top: 20px;
+    padding: 15px;
+    background: #fff;
+    border-radius: 8px;
+    border: 1px solid #e8e8e8;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.action-records h4 {
+    margin-top: 0;
+    margin-bottom: 15px;
+    color: #303133;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.record-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 300px;
+    overflow-y: auto;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+/* 自定义滚动条 */
+.record-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.record-list::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 3px;
+}
+
+.record-list::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 3px;
+}
+
+.record-list::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
+}
+
+.record-item {
+    padding: 4px 8px;
+    background: #fafafa;
+    border: 1px solid #ebebeb;
+    border-radius: 6px;
+    cursor: move;
+    transition: all 0.2s ease;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    word-break: break-all;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+}
+
+.record-item:hover {
+    background: #f5f5f5;
+    border-color: #dcdfe6;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    transform: translateY(-1px);
+}
+
+.record-item.dragging {
+    opacity: 0.5;
+    border-color: #409eff;
+    background: #ecf5ff;
+}
+
+.record-header {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 0;
+    height: 30px;
+    overflow: hidden;
+    width: 100%;
+}
+
+.group-info {
+    font-size: 12px;
+    color: #606266;
+    background: #f5f5f5;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid #e0e0e0;
+}
+
+.record-name {
+    font-size: 12px;
+    font-weight: 500;
+    color: #303133;
+    flex-grow: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 150px;
+}
+
+.record-name.highlighted {
+    font-size: 15px;
+    background: #ecf5ff;
+    padding: 2px 8px;
+    border-radius: 4px;
+    border: 1px solid #d9ecff;
+}
+
+.delay-input-container {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    margin-left: auto;
+    justify-content: flex-end;
+    width: 95px;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.delay-input-container span {
+    font-size: 12px;
+    color: #606266;
+}
+
+.delay-input {
+    width: 45px;
+    padding: 2px 4px;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    font-size: 11px;
+    outline: none;
+    transition: all 0.2s ease;
+}
+
+.delay-input:focus {
+    border-color: #409eff;
+    box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
+}
+
+.control-panel .delete-btn {
+    width: 40px;
+    min-width: 40px;
+    display: inline-flex;
+    background: #ff4d4f;
+    color: white;
+    border: none;
+    padding: 3px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11px;
+    text-align: center;
+    justify-content: center;
+    flex-shrink: 0;
+    line-height: 1;
+    transition: all 0.2s ease;
+    margin-top: 0;
+}
+
+.control-panel .delete-btn:hover {
+    background: #ff7875;
+    transform: none;
+}
+
+.record-details {
+    display: none;
+}
+
+.record-details div {
+    margin-bottom: 0;
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.record-details div::after {
+    content: attr(data-value) "°";
+    font-weight: 500;
+    color: #303133;
+    margin-left: 10px;
+}
+
+/* 悬浮框样式 */
+.tooltip {
+    position: fixed;
+    background: rgba(0, 0, 0, 0.85);
+    color: white;
+    padding: 10px 15px;
+    border-radius: 6px;
+    font-size: 12px;
+    line-height: 1.4;
+    z-index: 1000;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    pointer-events: none;
+    max-width: 250px;
+    word-wrap: break-word;
+}
+
+.tooltip div {
+    margin-bottom: 4px;
+}
+
+.tooltip div:last-child {
+    margin-bottom: 0;
+}
+
+.empty-records {
+    padding: 4px 8px;
+    text-align: center;
+    color: #909399;
+    font-size: 14px;
+    background: #fafafa;
+    border-radius: 6px;
+    border: 1px dashed #e0e0e0;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+}
 </style>

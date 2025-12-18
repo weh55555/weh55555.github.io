@@ -115,12 +115,30 @@ export default class RoboticArm extends BaseEquipment {
         this.gripperHeight = 0.1;
         this.gripperWidth = 0.6;
 
+        this.initialShoulderAngle = 0;
+        this.initialElbowAngle = 40;
+        this.initialWristAngle = 90;
+        this.initialSmallAxisAngle = 0;
+
+        this.shouldersAngle = null;
+        this.elbowsAngle = null;
+        this.wristsAngle = null;
+        this.smallAxisesAngle = null;
+
+        // 动作组
+        this.actionGroup = {};
+
         this.preBracketHeight = this.bracketHeight;// 用于检测支架高度变化
         this.preBaseHeight = this.baseHeight;// 用于检测基座高度变化
         this.preUpperArmsFrustumBottomWidth = this.upperArmsFrustumBottomWidth;// 用于检测大臂长度变化
         this.preLowerArmHeight = this.lowerArmHeight;// 用于检测小臂长度变化
         this.preEndEffectorHeight = this.endEffectorHeight;// 用于检测末端执行器高度变化
         this.preRoboticArmColor = this.roboticArmColor;// 用于检测颜色变化
+        // 用于检测初始姿态是否改变
+        this.preInitialShoulderAngle = this.initialShoulderAngle;
+        this.preInitialElbowAngle = this.initialElbowAngle;
+        this.preInitialWristAngle = this.initialWristAngle;
+        this.preInitialSmallAxisAngle = this.initialSmallAxisAngle;
 
         this._initStructure();
     }
@@ -305,6 +323,7 @@ export default class RoboticArm extends BaseEquipment {
         this.group.userData.upperArmsFrustumBottomWidth = this.upperArmsFrustumBottomWidth;
         this.group.userData.lowerArmHeight = this.lowerArmHeight;
         this.group.userData.endEffectorHeight = this.endEffectorHeight;
+        this.group.userData.actionGroup = this.actionGroup;
         this.group.name = "roboticArm";
         this.scene.add(this.group);
 
@@ -326,6 +345,21 @@ export default class RoboticArm extends BaseEquipment {
         if (params.endEffectorHeight !== undefined) {
             this.endEffectorHeight = params.endEffectorHeight;
         }
+        if (params.initialShoulderAngle !== undefined) {
+            this.initialShoulderAngle = params.initialShoulderAngle;
+        }
+        if (params.initialElbowAngle !== undefined) {
+            this.initialElbowAngle = params.initialElbowAngle;
+        }
+        if (params.initialWristAngle !== undefined) {
+            this.initialWristAngle = params.initialWristAngle;
+        }
+        if (params.initialSmallAxisAngle !== undefined) {
+            this.initialSmallAxisAngle = params.initialSmallAxisAngle;
+        }
+        if (params.actionGroup !== undefined) {
+            this.actionGroup = params.actionGroup;
+        }
 
         // 触发结构重建
         this._updateAllStructure();
@@ -336,10 +370,26 @@ export default class RoboticArm extends BaseEquipment {
         this.preUpperArmsFrustumBottomWidth = this.upperArmsFrustumBottomWidth;
         this.preLowerArmHeight = this.lowerArmHeight;
         this.preEndEffectorHeight = this.endEffectorHeight;
+        this.preInitialShoulderAngle = this.initialShoulderAngle;
+        this.preInitialElbowAngle = this.initialElbowAngle;
+        this.preInitialWristAngle = this.initialWristAngle;
+        this.preInitialSmallAxisAngle = this.initialSmallAxisAngle;
     }
 
     // 在线修改方法
     update() {
+        // 检测初始姿态是否改变
+        if (this.initialShoulderAngle !== this.preInitialShoulderAngle ||
+            this.initialElbowAngle !== this.preInitialElbowAngle ||
+            this.initialWristAngle !== this.preInitialWristAngle ||
+            this.initialSmallAxisAngle !== this.preInitialSmallAxisAngle) {
+            this.setInitialPose();
+            this.preInitialShoulderAngle = this.initialShoulderAngle;
+            this.preInitialElbowAngle = this.initialElbowAngle;
+            this.preInitialWristAngle = this.initialWristAngle;
+            this.preInitialSmallAxisAngle = this.initialSmallAxisAngle;
+        }
+
         // 检测支架高度
         if (this.bracketHeight !== this.preBracketHeight) {
             this._updateAllStructure();
@@ -611,21 +661,25 @@ export default class RoboticArm extends BaseEquipment {
     // 控制肩关节旋转
     rotateShoulder(angle) {
         this.bones.shoulderJoint.rotation.y = Math.PI * (angle / 180); // 绕X轴旋转
+        this.shouldersAngle = angle;
     }
 
     // 控制轴关节旋转
     rotateElbow(angle) {
         this.bones.elbowJoint.rotation.x = Math.PI * (angle / 180); // 绕X轴旋转
+        this.elbowsAngle = angle;
     }
 
     // 控制腕关节旋转
     rotateWrist(angle) {
         this.bones.wristJoint.rotation.x = Math.PI * (angle / 180); // 绕X轴旋转
+        this.wristsAngle = angle;
     }
 
     // 控制小轴旋转
     rotateSmallAxis(angle) {
         this.bones.smallAxis.rotation.y = Math.PI * (angle / 180); // 绕X轴旋转
+        this.smallAxisesAngle = angle;
     }
 
     setPose(pose) {
@@ -679,12 +733,15 @@ export default class RoboticArm extends BaseEquipment {
     
     setInitialPose() {
         this.setPose({
-            base: 0,
-            shoulder: 0,
-            elbow: 45,
-            wrist: 90,
-            smallAxis: 0
+            shoulder: this.initialShoulderAngle,
+            elbow: this.initialElbowAngle,
+            wrist: this.initialWristAngle,
+            smallAxis: this.initialSmallAxisAngle
         });
+        this.group.userData.initialShoulderAngle = this.initialShoulderAngle;
+        this.group.userData.initialElbowAngle = this.initialElbowAngle;
+        this.group.userData.initialWristAngle = this.initialWristAngle;
+        this.group.userData.initialSmallAxisAngle = this.initialSmallAxisAngle;
     }
     
     // 使用 GSAP 控制肩关节旋转
