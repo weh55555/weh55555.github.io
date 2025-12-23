@@ -48,7 +48,7 @@ function toCurvedRollerConveyor() {
   router.push('/curvedRollerConveyor');
 }
 function toWarehouse02() {
-  router.push('/three.js/warehouse02');
+  router.push('/warehouse02');
 }
 function toLiftingStacker() {
   router.push('/liftingStacker');

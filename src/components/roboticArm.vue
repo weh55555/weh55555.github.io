@@ -12,50 +12,74 @@
                 >
             </div>
             <div class="slider-group">
-                <label>肩关节角度: {{ shoulderAngle.toFixed(2) }}°</label>
+                <label>J1轴角度: {{ J1AxisAngle.toFixed(2) }}°</label>
                 <input 
                     type="range" 
                     min="-180" 
                     max="180" 
                     step="1" 
-                    v-model.number="shoulderAngle"
-                    @input="updateShoulder"
+                    v-model.number="J1AxisAngle"
+                    @input="updateJ1Axis"
                 >
             </div>
             
             <div class="slider-group">
-                <label>肘关节角度: {{ elbowAngle.toFixed(2) }}°</label>
+                <label>J2轴角度: {{ J2AxisAngle.toFixed(2) }}°</label>
                 <input 
                     type="range" 
                     min="-180" 
                     max="180" 
                     step="1" 
-                    v-model.number="elbowAngle"
-                    @input="updateElbow"
+                    v-model.number="J2AxisAngle"
+                    @input="updateJ2Axis"
                 >
             </div>
             
             <div class="slider-group">
-                <label>腕关节角度: {{ wristAngle.toFixed(2) }}°</label>
+                <label>J3轴角度: {{ J3AxisAngle.toFixed(2) }}°</label>
                 <input 
                     type="range" 
                     min="-180" 
                     max="180" 
                     step="1" 
-                    v-model.number="wristAngle"
-                    @input="updateWrist"
+                    v-model.number="J3AxisAngle"
+                    @input="updateJ3Axis"
                 >
             </div>
             
             <div class="slider-group">
-                <label>小轴角度: {{ smallAxisAngle.toFixed(2) }}°</label>
+                <label>J4轴角度: {{ J4AxisAngle.toFixed(2) }}°</label>
                 <input 
                     type="range" 
                     min="-180" 
                     max="180" 
                     step="1" 
-                    v-model.number="smallAxisAngle"
-                    @input="updateSmallAxis"
+                    v-model.number="J4AxisAngle"
+                    @input="updateJ4Axis"
+                >
+            </div>
+
+             <div class="slider-group">
+                <label>J5轴角度: {{ J5AxisAngle.toFixed(2) }}°</label>
+                <input 
+                    type="range" 
+                    min="-180" 
+                    max="180" 
+                    step="1" 
+                    v-model.number="J5AxisAngle"
+                    @input="updateJ5Axis"
+                >
+            </div>
+
+             <div class="slider-group">
+                <label>J6轴角度: {{ J6AxisAngle.toFixed(2) }}°</label>
+                <input 
+                    type="range" 
+                    min="-180" 
+                    max="180" 
+                    step="1" 
+                    v-model.number="J6AxisAngle"
+                    @input="updateJ6Axis"
                 >
             </div>
 
@@ -70,39 +94,27 @@
                     @input="updateBracket"
                 >
             </div>
-            
-            <div class="slider-group">
-                <label>基座高度: {{ baseHeight.toFixed(2) }}cm</label>
-                <input 
-                    type="range" 
-                    min="1.2" 
-                    max="5" 
-                    step="0.01" 
-                    v-model.number="baseHeight"
-                    @input="updateBase"
-                >
-            </div>
     
             <div class="slider-group">
-                <label>大臂长度: {{ upperArmsFrustumBottomWidth.toFixed(2) }}cm</label>
+                <label>大臂长度: {{ upperArmHeight.toFixed(2) }}cm</label>
                 <input 
                     type="range" 
                     min="4" 
                     max="10" 
                     step="0.01" 
-                    v-model.number="upperArmsFrustumBottomWidth"
+                    v-model.number="upperArmHeight"
                     @input="updateUpperArms"
                 >
             </div>
 
             <div class="slider-group">
-                <label>小臂长度: {{ lowerArmHeight.toFixed(2) }}cm</label>
+                <label>小臂长度: {{ J4AxisHeight.toFixed(2) }}cm</label>
                 <input 
                     type="range" 
-                    min="3" 
-                    max="10" 
+                    min="2" 
+                    max="5" 
                     step="0.01" 
-                    v-model.number="lowerArmHeight"
+                    v-model.number="J4AxisHeight"
                     @input="updateLowerArms"
                 >
             </div>
@@ -111,8 +123,8 @@
                 <label>末端执行器高度: {{ endEffectorHeight.toFixed(2) }}cm</label>
                 <input 
                     type="range" 
-                    min="3" 
-                    max="10" 
+                    min="1" 
+                    max="4" 
                     step="0.01" 
                     v-model.number="endEffectorHeight"
                     @input="updateEndEffector"
@@ -145,15 +157,17 @@ import Conveyor from "../three/equipment/rollerConveyor";
 import Carton from "../three/equipment/carton";
 
 // 角度控制状态
-const shoulderAngle = ref(0); // 初始角度（度）
-const elbowAngle = ref(40);
-const wristAngle = ref(90);
-const smallAxisAngle = ref(0);
+const J1AxisAngle = ref(0); // 初始角度（度）
+const J2AxisAngle = ref(40);
+const J3AxisAngle = ref(90);
+const J4AxisAngle = ref(0);
+const J5AxisAngle = ref(0);
+const J6AxisAngle = ref(0);
 const bracketHeight = ref(3);
 const baseHeight = ref(2.1);
-const roboticArmColor = ref(0xfe9154);
-const upperArmsFrustumBottomWidth = ref(4.2);
-const lowerArmHeight = ref(3);
+const roboticArmColor = ref("#fe9154");
+const upperArmHeight = ref(3);
+const J4AxisHeight = ref(3);
 const endEffectorHeight = ref(3.9);
 
 // 机械臂实例
@@ -169,7 +183,9 @@ const degToRad = (degrees) => {
 // 更新颜色
 const updateRoboticArmColor = () => {
     if (roboticArm) {
-        roboticArm.roboticArmColor = roboticArmColor.value;
+        // 将#rrggbb格式的颜色字符串转换为十六进制数字
+        const hexColor = parseInt(roboticArmColor.value.replace('#', '0x'));
+        roboticArm.roboticArmColor = hexColor;
         roboticArm.update();
     }
 };
@@ -182,46 +198,10 @@ const updateBracket = () => {
     }
 };
 
-// 更新基座高度
-const updateBase = () => {
-    if (roboticArm) {
-        roboticArm.baseHeight = baseHeight.value;
-        roboticArm.update();
-    }
-};
-
-// 更新肩关节角度
-const updateShoulder = () => {
-    if (roboticArm) {
-        roboticArm.rotateShoulder(degToRad(shoulderAngle.value));
-    }
-};
-
-// 更新肘关节角度
-const updateElbow = () => {
-    if (roboticArm) {
-        roboticArm.rotateElbow(degToRad(elbowAngle.value));
-    }
-};
-
-// 更新腕关节角度
-const updateWrist = () => {
-    if (roboticArm) {
-        roboticArm.rotateWrist(degToRad(wristAngle.value));
-    }
-};
-
-// 更新小轴角度
-const updateSmallAxis = () => {
-    if (roboticArm) {
-        roboticArm.rotateSmallAxis(degToRad(smallAxisAngle.value));
-    }
-};
-
 // 更新大臂长度
 const updateUpperArms = () => {
     if (roboticArm) {
-        roboticArm.upperArmsFrustumBottomWidth = upperArmsFrustumBottomWidth.value;
+        roboticArm.upperArmHeight = upperArmHeight.value;
         roboticArm.update();
     }
 };
@@ -229,7 +209,7 @@ const updateUpperArms = () => {
 // 更新小臂长度
 const updateLowerArms = () => {
     if (roboticArm) {
-        roboticArm.lowerArmHeight = lowerArmHeight.value;
+        roboticArm.J4AxisHeight = J4AxisHeight.value;
         roboticArm.update();
     }
 };
@@ -239,6 +219,48 @@ const updateEndEffector = () => {
     if (roboticArm) {
         roboticArm.endEffectorHeight = endEffectorHeight.value;
         roboticArm.update();
+    }
+};
+
+// 更新J1轴角度
+const updateJ1Axis = () => {
+    if (roboticArm) {
+        roboticArm.rotateJ1Axis(degToRad(J1AxisAngle.value));
+    }
+};
+
+// 更新J2轴角度
+const updateJ2Axis = () => {
+    if (roboticArm) {
+        roboticArm.rotateJ2Axis(degToRad(J2AxisAngle.value));
+    }
+};
+
+// 更新J3轴角度
+const updateJ3Axis = () => {
+    if (roboticArm) {
+        roboticArm.rotateJ3Axis(degToRad(J3AxisAngle.value));
+    }
+};
+
+// 更新J4轴角度
+const updateJ4Axis = () => {
+    if (roboticArm) {
+        roboticArm.rotateJ4Axis(degToRad(J4AxisAngle.value));
+    }
+};
+
+// 更新J5轴角度
+const updateJ5Axis = () => {
+    if (roboticArm) {
+        roboticArm.rotateJ5Axis(degToRad(J5AxisAngle.value));
+    }
+};
+
+// 更新J6轴角度
+const updateJ6Axis = () => {
+    if (roboticArm) {
+        roboticArm.rotateJ6Axis(degToRad(J6AxisAngle.value));
     }
 };
 
@@ -324,11 +346,12 @@ onMounted(() => {
 
     // 创建机械臂
     roboticArm = new roboticArms(scene);
-    roboticArm.bracketHeight = 4;
-    roboticArm.upperArmsFrustumBottomWidth = 6.25;
-    roboticArm.lowerArmHeight = 8.25;
-    roboticArm.endEffectorHeight = 6.25;
-    roboticArm.update();
+    // roboticArm.bracketHeight = 2.1;
+    // roboticArm.baseHeight = 1.45;
+    // roboticArm.upperArmHeight = 4;
+    // roboticArm.upperArmHeight = 8.25;
+    // roboticArm.endEffectorHeight = 6.25;
+    // roboticArm.update();
     scene.add(roboticArm.group);
 
     // 创建托盘

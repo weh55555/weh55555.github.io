@@ -1,4 +1,4 @@
-<template>
+﻿<template>
     <div class="splitter-container">
         <!-- 外层水平分割器，分为两列 -->
         <el-splitter layout="horizontal" lazy>
@@ -470,49 +470,54 @@
                             </div>
                             <div class="equipment" v-show="visible.roboticArm">
                                 <h2>机械臂</h2>
-                                <span class="demonstration">肩关节角度</span>
+                                <span class="demonstration">J1轴角度</span>
                                 <div>
-                                    <el-slider v-model="roboticArm.shoulderAngle" :min="0" :max="360" :step="1"
+                                    <el-slider v-model="roboticArm.J1AxisAngle" :min="-180" :max="180" :step="1"
                                         show-input size="small" @input="changeRoboticArmAngle()" />
                                 </div>
-                                <span class="demonstration">肘关节角度</span>
+                                <span class="demonstration">J2轴角度</span>
                                 <div>
-                                    <el-slider v-model="roboticArm.elbowAngle" :min="0" :max="360" :step="1"
+                                    <el-slider v-model="roboticArm.J2AxisAngle" :min="-180" :max="180" :step="1"
                                         show-input size="small" @input="changeRoboticArmAngle()" />
                                 </div>
-                                <span class="demonstration">腕关节角度</span>
+                                <span class="demonstration">J3轴角度</span>
                                 <div>
-                                    <el-slider v-model="roboticArm.wristAngle" :min="0" :max="360" :step="1"
+                                    <el-slider v-model="roboticArm.J3AxisAngle" :min="-180" :max="180" :step="1"
                                         show-input size="small" @input="changeRoboticArmAngle()" />
                                 </div>
-                                <span class="demonstration">小轴角度</span>
+                                <span class="demonstration">J4轴角度</span>
                                 <div>
-                                    <el-slider v-model="roboticArm.smallAxisAngle" :min="0" :max="360" :step="1"
+                                    <el-slider v-model="roboticArm.J4AxisAngle" :min="-180" :max="180" :step="1"
+                                        show-input size="small" @input="changeRoboticArmAngle()" />
+                                </div>
+                                <span class="demonstration">J5轴角度</span>
+                                <div>   
+                                    <el-slider v-model="roboticArm.J5AxisAngle" :min="-180" :max="180" :step="1"
+                                        show-input size="small" @input="changeRoboticArmAngle()" />
+                                </div>
+                                <span class="demonstration">J6轴角度</span> 
+                                <div>
+                                    <el-slider v-model="roboticArm.J6AxisAngle" :min="-180" :max="180" :step="1"
                                         show-input size="small" @input="changeRoboticArmAngle()" />
                                 </div>
                                 <span class="demonstration">支架高度</span>
                                 <div>
-                                    <el-slider v-model="roboticArm.bracketHeight" :min="1.2" :max="5" :step="0.1"
-                                        show-input size="small" @input="changeRoboticArmParams()" />
-                                </div>
-                                <span class="demonstration">基座高度</span>
-                                <div>
-                                    <el-slider v-model="roboticArm.baseHeight" :min="1.2" :max="10" :step="0.1"
+                                    <el-slider v-model="roboticArm.bracketHeight" :min="2" :max="7" :step="0.1"
                                         show-input size="small" @input="changeRoboticArmParams()" />
                                 </div>
                                 <span class="demonstration">大臂长度</span>
                                 <div>
-                                    <el-slider v-model="roboticArm.upperArmsFrustumBottomWidth" :min="4" :max="10"
+                                    <el-slider v-model="roboticArm.upperArmHeight" :min="4" :max="10"
                                         :step="0.1" show-input size="small" @input="changeRoboticArmParams()" />
                                 </div>
                                 <span class="demonstration">小臂长度</span>
                                 <div>
-                                    <el-slider v-model="roboticArm.lowerArmHeight" :min="3" :max="10" :step="0.1"
+                                    <el-slider v-model="roboticArm.J4AxisHeight" :min="2" :max="5" :step="0.1"
                                         show-input size="small" @input="changeRoboticArmParams()" />
                                 </div>
                                 <span class="demonstration">末端执行器长度</span>
                                 <div>
-                                    <el-slider v-model="roboticArm.endEffectorHeight" :min="3" :max="10" :step="0.1"
+                                    <el-slider v-model="roboticArm.endEffectorHeight" :min="1" :max="4" :step="0.1"
                                         show-input size="small" @input="changeRoboticArmParams()" />
                                 </div>
                                 <span class="demonstration">机械臂颜色</span>
@@ -594,10 +599,12 @@
                         </div>
                     </div>
                     <div class="record-details">
-                        <div :data-value="record.shoulderAngle">肩关节角度:</div>
-                        <div :data-value="record.elbowAngle">肘关节角度:</div>
-                        <div :data-value="record.wristAngle">腕关节角度:</div>
-                        <div :data-value="record.smallAxisAngle">小轴角度:</div>
+                        <div :data-value="record.J1AxisAngle">J1轴角度:</div>
+                        <div :data-value="record.J2AxisAngle">J2轴角度:</div>
+                        <div :data-value="record.J3AxisAngle">J3轴角度:</div>
+                        <div :data-value="record.J4AxisAngle">J4轴角度:</div>
+                        <div :data-value="record.J5AxisAngle">J5轴角度:</div>
+                        <div :data-value="record.J6AxisAngle">J6轴角度:</div>
                     </div>
                 </div>
             </div>
@@ -627,6 +634,18 @@
         </div>
     </div>
     </div>
+
+    <RouteMarkerComponent 
+      v-if="visible.rollerConveyor || visible.curvedRollerConveyor || isRouteMarking" 
+      :scene="scene" 
+      :camera="camera" 
+      :renderer="renderer" 
+      :currentEquipment="currentEquipment"
+      :isRouteMarking="isRouteMarking"
+      :allRoute="allRoute"
+      @update:isRouteMarking="isRouteMarking = $event"
+      @update:allRoute="allRoute = $event"
+    />
 
 
     <!-- 入库动画弹出框 -->
@@ -699,10 +718,12 @@
         class="tooltip"
         :style="{ top: tooltip.y + 'px', left: tooltip.x + 'px' }"
     >
-        <div>肩关节角度: {{ tooltip.data.shoulderAngle }}°</div>
-        <div>肘关节角度: {{ tooltip.data.elbowAngle }}°</div>
-        <div>腕关节角度: {{ tooltip.data.wristAngle }}°</div>
-        <div>小轴角度: {{ tooltip.data.smallAxisAngle }}°</div>
+        <div>J1轴角度: {{ tooltip.data.J1AxisAngle }}°</div>
+        <div>J2轴角度: {{ tooltip.data.J2AxisAngle }}°</div>
+        <div>J3轴角度: {{ tooltip.data.J3AxisAngle }}°</div>
+        <div>J4轴角度: {{ tooltip.data.J4AxisAngle }}°</div>
+        <div>J5轴角度: {{ tooltip.data.J5AxisAngle }}°</div>
+        <div>J6轴角度: {{ tooltip.data.J6AxisAngle }}°</div>
     </div>
 </template>
 
@@ -729,6 +750,7 @@ import { getDeviceById, unregisterDevice } from '@/three/manger/equipmentManager
 import { getShelfById, unregisterShelf } from '@/three/manger/shelfManager';
 import { commandHandlers } from '@/three/webSocket/handlers';
 import EquipmentDialogManager from './dialog/EquipmentDialogManager.vue';
+import RouteMarkerComponent from './RouteMarkerComponent.vue';
 const data = [
     {
         label: '基础设置',
@@ -783,6 +805,8 @@ const data = [
     }
 ];
 // 对话框相关状态
+const isRouteMarking = ref(false);
+const allRoute = ref([]);
 const dialogVisible = ref(false);
 const dialogEquipmentType = ref('');
 const view = reactive({
@@ -900,14 +924,15 @@ const curvedRollerConveyor = reactive({
 });
 const roboticArm = reactive({
     bracketHeight: 3,
-    baseHeight: 2.1,
-    upperArmsFrustumBottomWidth: 4.2,
-    lowerArmHeight: 3.0,
+    upperArmHeight: 5.0,
+    J4AxisHeight: 4.0,
     endEffectorHeight: 3.9,
-    shoulderAngle: 0,
-    elbowAngle: 40,
-    wristAngle: 90,
-    smallAxisAngle: 0,
+    J1AxisAngle: 0,
+    J2AxisAngle: 32,
+    J3AxisAngle: 75,
+    J4AxisAngle: 0,
+    J5AxisAngle: 76,
+    J6AxisAngle: 0,
     roboticArmColor: '#fe9154',
 });
 const visible = reactive({
@@ -1020,8 +1045,8 @@ const EQUIPMENT_SERIALIZERS = {
     },
     roboticArm: {
         paramKeys: [
-            'bracketHeight', 'baseHeight', 'upperArmsFrustumBottomWidth', 'lowerArmHeight', 'endEffectorHeight',
-            'initialShoulderAngle', 'initialElbowAngle', 'initialWristAngle', 'initialSmallAxisAngle',
+            'bracketHeight', 'upperArmHeight', 'J4AxisHeight', 'endEffectorHeight',
+            'initialJ1AxisAngle', 'initialJ2AxisAngle', 'initialJ3AxisAngle', 'initialJ4AxisAngle', 'initialJ5AxisAngle', 'initialJ6AxisAngle',
             'actionGroup'
         ]
     },
@@ -1061,55 +1086,6 @@ const onDrop = (event) => {
     if (equipment) {
         // 保存当前设备实例，用于后续键盘控制
         currentEquipment = equipment;
-
-        // 同步设备属性值到配置面板
-        const equipmentType = equipment.group.name;
-        switch (equipmentType) {
-            case 'liftingStacker':
-                // 同步堆垛机的属性值
-                if (currentEquipment instanceof LiftingStacker) {
-                    liftingStacker.height = currentEquipment.stackerHeight;
-                    liftingStacker.length = currentEquipment.railLength;
-                    liftingStacker.platformLength = currentEquipment.platformLength;
-                    liftingStacker.platformWidth = currentEquipment.platformWidth;
-                    liftingStacker.forkExtensionLength = currentEquipment.forkExtensionLength;
-                    liftingStacker.stackerAngle = currentEquipment.stackerAngle;
-                }
-                break;
-            case 'singleDeepShelf':
-                // 同步单深位货架的属性值
-                if (currentEquipment instanceof SingleDeepShelf) {
-                    singleDeepShelf.height = currentEquipment.storageHeight;
-                    singleDeepShelf.length = currentEquipment.storageLength;
-                    singleDeepShelf.width = currentEquipment.storageWidth;
-                    singleDeepShelf.level = currentEquipment.storageLevel;
-                    singleDeepShelf.column = currentEquipment.params.shelvesColumn;
-                    singleDeepShelf.aisleInterval = currentEquipment.params.aisleInterval;
-                    singleDeepShelf.singleDeepShelfAngle = currentEquipment.singleDeepShelfAngle;
-                }
-                break;
-            case 'rollerConveyor':
-                // 同步滚筒输送线的属性值
-                if (currentEquipment instanceof RollerConveyor) {
-                    rollerConveyor.length = currentEquipment.conveyorLength;
-                    rollerConveyor.width = currentEquipment.conveyorWidth;
-                    rollerConveyor.height = currentEquipment.conveyorHeight;
-                    rollerConveyor.angle = currentEquipment.conveyorAngle;
-                    rollerConveyor.drumRadius = currentEquipment.drumRadius;
-                }
-                break;
-            case 'curvedRollerConveyor':
-                // 同步拐弯滚筒输送线的属性值
-                if (currentEquipment instanceof CurvedRollerConveyor) {
-                    curvedRollerConveyor.curveRadius = currentEquipment.curveRadius;
-                    curvedRollerConveyor.curveAngle = currentEquipment.angle;
-                    curvedRollerConveyor.width = currentEquipment.conveyorWidth;
-                    curvedRollerConveyor.height = currentEquipment.conveyorHeight;
-                    curvedRollerConveyor.angle = currentEquipment.conveyorAngle;
-                    curvedRollerConveyor.drumRadius = currentEquipment.drumRadius;
-                }
-                break;
-        }
     }
 };
 
@@ -1275,6 +1251,7 @@ const onClick = (event) => {
         }
     } else {
         clearSelection();
+        currentEquipment = null;
     }
 };
 
@@ -1417,26 +1394,12 @@ function selectEquipment(group) {
             break;
         case 'roboticArm':
             if (currentEquipment instanceof RoboticArm) {
-                if (currentEquipment.shouldersAngle !== null){
-                    roboticArm.shoulderAngle = currentEquipment.shouldersAngle; // 更新肩关节角度
-                } else {
-                    roboticArm.shoulderAngle = currentEquipment.initialShoulderAngle; // 更新肩关节角度
-                }
-                if (currentEquipment.elbowsAngle !== null){
-                    roboticArm.elbowAngle = currentEquipment.elbowsAngle; // 更新肘关节角度
-                } else {
-                    roboticArm.elbowAngle = currentEquipment.initialElbowAngle; // 更新肘关节角度
-                }
-                if (currentEquipment.wristsAngle !== null){
-                    roboticArm.wristAngle = currentEquipment.wristsAngle; // 更新手腕角度
-                } else {
-                    roboticArm.wristAngle = currentEquipment.initialWristAngle; // 更新手腕角度
-                }
-                if (currentEquipment.smallAxisesAngle !== null){
-                    roboticArm.smallAxisAngle = currentEquipment.smallAxisesAngle; // 更新小轴角度
-                } else {
-                    roboticArm.smallAxisAngle = currentEquipment.initialSmallAxisAngle; // 更新小轴角度
-                }
+                roboticArm.J1AxisAngle = currentEquipment._axisAngles.J1AxisAngle; // 更新肩关节角度
+                roboticArm.J2AxisAngle = currentEquipment._axisAngles.J2AxisAngle; // 更新肘关节角度
+                roboticArm.J3AxisAngle = currentEquipment._axisAngles.J3AxisAngle; // 更新手腕角度
+                roboticArm.J4AxisAngle = currentEquipment._axisAngles.J4AxisAngle; // 更新小轴角度
+                roboticArm.J5AxisAngle = currentEquipment._axisAngles.J5AxisAngle; // 更新小轴角度
+                roboticArm.J6AxisAngle = currentEquipment._axisAngles.J6AxisAngle; // 更新小轴角度
                 roboticArm.bracketHeight = currentEquipment.bracketHeight; // 更新机械臂基座长度
                 roboticArm.baseHeight = currentEquipment.baseHeight; // 更新机械臂基座长度
                 roboticArm.upperArmsFrustumBottomWidth = currentEquipment.upperArmsFrustumBottomWidth; // 更新机械臂长度
@@ -1891,10 +1854,12 @@ function recordAction() {
     actionRecords.counter++;
     const newRecord = {
         id: actionRecords.counter,
-        shoulderAngle: roboticArm.shoulderAngle,
-        elbowAngle: roboticArm.elbowAngle,
-        wristAngle: roboticArm.wristAngle,
-        smallAxisAngle: roboticArm.smallAxisAngle,
+        J1AxisAngle: roboticArm.J1AxisAngle,
+        J2AxisAngle: roboticArm.J2AxisAngle,
+        J3AxisAngle: roboticArm.J3AxisAngle,
+        J4AxisAngle: roboticArm.J4AxisAngle,
+        J5AxisAngle: roboticArm.J5AxisAngle,
+        J6AxisAngle: roboticArm.J6AxisAngle,
         equipmentId: currentEquipment?.equipmentId,
         delay: 2, // 默认延时为0秒
     };
@@ -1942,17 +1907,21 @@ function loadAction(record) {
         }
         const actionSequence = [
             { type: 'pose', pose: { 
-                shoulder: record.shoulderAngle, 
-                elbow: record.elbowAngle, 
-                wrist: record.wristAngle, 
-                smallAxis: record.smallAxisAngle 
+                J1AxisAngle: record.J1AxisAngle, 
+                J2AxisAngle: record.J2AxisAngle, 
+                J3AxisAngle: record.J3AxisAngle, 
+                J4AxisAngle: record.J4AxisAngle, 
+                J5AxisAngle: record.J5AxisAngle, 
+                J6AxisAngle: record.J6AxisAngle 
             }, duration: 2, delay: delay },
         ];
         currentEquipment.gsapComplexAction(actionSequence);
-        roboticArm.shoulderAngle = record.shoulderAngle;
-        roboticArm.elbowAngle = record.elbowAngle;
-        roboticArm.wristAngle = record.wristAngle;
-        roboticArm.smallAxisAngle = record.smallAxisAngle;
+        roboticArm.J1AxisAngle = record.J1AxisAngle;
+        roboticArm.J2AxisAngle = record.J2AxisAngle;
+        roboticArm.J3AxisAngle = record.J3AxisAngle;
+        roboticArm.J4AxisAngle = record.J4AxisAngle;
+        roboticArm.J5AxisAngle = record.J5AxisAngle;
+        roboticArm.J6AxisAngle = record.J6AxisAngle;
     }
 }
 
@@ -1987,10 +1956,12 @@ function showTooltip(record, event) {
     }
     
     tooltip.data = {
-        shoulderAngle: record.shoulderAngle,
-        elbowAngle: record.elbowAngle,
-        wristAngle: record.wristAngle,
-        smallAxisAngle: record.smallAxisAngle
+        J1AxisAngle: record.J1AxisAngle,
+        J2AxisAngle: record.J2AxisAngle,
+        J3AxisAngle: record.J3AxisAngle,
+        J4AxisAngle: record.J4AxisAngle,
+        J5AxisAngle: record.J5AxisAngle,
+        J6AxisAngle: record.J6AxisAngle,
     };
     // 设置悬浮框位置（鼠标位置稍微偏移，避免遮挡）
     tooltip.x = event.clientX + 10;
@@ -2008,21 +1979,27 @@ function resetToInitialPose() {
     if (currentEquipment instanceof RoboticArm) {
         const actionSequence = [
             { type: 'pose', pose: { 
-                shoulder: currentEquipment.initialShoulderAngle, 
-                elbow: currentEquipment.initialElbowAngle, 
-                wrist: currentEquipment.initialWristAngle, 
-                smallAxis: currentEquipment.initialSmallAxisAngle 
+                J1AxisAngle: currentEquipment.initialJ1AxisAngle, 
+                J2AxisAngle: currentEquipment.initialJ2AxisAngle, 
+                J3AxisAngle: currentEquipment.initialJ3AxisAngle, 
+                J4AxisAngle: currentEquipment.initialJ4AxisAngle, 
+                J5AxisAngle: currentEquipment.initialJ5AxisAngle, 
+                J6AxisAngle: currentEquipment.initialJ6AxisAngle 
             }, duration: 2, delay: 0 },
         ];
         currentEquipment.gsapComplexAction(actionSequence);
-        currentEquipment.shouldersAngle = null;
-        currentEquipment.elbowsAngle = null;
-        currentEquipment.wristsAngle = null;
-        currentEquipment.smallAxisAngle = null;
-        roboticArm.shoulderAngle = currentEquipment.initialShoulderAngle;
-        roboticArm.elbowAngle = currentEquipment.initialElbowAngle;
-        roboticArm.wristAngle = currentEquipment.initialWristAngle;
-        roboticArm.smallAxisAngle = currentEquipment.initialSmallAxisAngle;
+        currentEquipment._axisAngles.J1AxisAngle = currentEquipment.initialJ1AxisAngle;
+        currentEquipment._axisAngles.J2AxisAngle = currentEquipment.initialJ2AxisAngle;
+        currentEquipment._axisAngles.J3AxisAngle = currentEquipment.initialJ3AxisAngle;
+        currentEquipment._axisAngles.J4AxisAngle = currentEquipment.initialJ4AxisAngle;
+        currentEquipment._axisAngles.J5AxisAngle = currentEquipment.initialJ5AxisAngle;
+        currentEquipment._axisAngles.J6AxisAngle = currentEquipment.initialJ6AxisAngle;
+        roboticArm.J1AxisAngle = currentEquipment.initialJ1AxisAngle;
+        roboticArm.J2AxisAngle = currentEquipment.initialJ2AxisAngle;
+        roboticArm.J3AxisAngle = currentEquipment.initialJ3AxisAngle;
+        roboticArm.J4AxisAngle = currentEquipment.initialJ4AxisAngle;
+        roboticArm.J5AxisAngle = currentEquipment.initialJ5AxisAngle;
+        roboticArm.J6AxisAngle = currentEquipment.initialJ6AxisAngle;
     } else {
         console.warn('Current equipment is not a RoboticArm.');
     }
@@ -2040,10 +2017,12 @@ function setInitialPose() {
         }
       ).then(() => {
             if (currentEquipment instanceof RoboticArm) {
-                currentEquipment.initialShoulderAngle = roboticArm.shoulderAngle;
-                currentEquipment.initialElbowAngle = roboticArm.elbowAngle;
-                currentEquipment.initialWristAngle = roboticArm.wristAngle;
-                currentEquipment.initialSmallAxisAngle = roboticArm.smallAxisAngle;
+                currentEquipment.initialJ1AxisAngle = roboticArm.J1AxisAngle;
+                currentEquipment.initialJ2AxisAngle = roboticArm.J2AxisAngle;
+                currentEquipment.initialJ3AxisAngle = roboticArm.J3AxisAngle;
+                currentEquipment.initialJ4AxisAngle = roboticArm.J4AxisAngle;
+                currentEquipment.initialJ5AxisAngle = roboticArm.J5AxisAngle;
+                currentEquipment.initialJ6AxisAngle = roboticArm.J6AxisAngle;
                 currentEquipment.update(); // 调用 update 方法
             } else {
                 console.warn('Current equipment is not a MechanicalArm.');
@@ -2078,10 +2057,12 @@ function playRecordedActions() {
     for (const record of currentArmRecords) {
         actionSequence.push({
             type: 'pose', pose: { 
-                shoulder: record.shoulderAngle, 
-                elbow: record.elbowAngle, 
-                wrist: record.wristAngle, 
-                smallAxis: record.smallAxisAngle 
+                J1AxisAngle: record.J1AxisAngle, 
+                J2AxisAngle: record.J2AxisAngle, 
+                J3AxisAngle: record.J3AxisAngle, 
+                J4AxisAngle: record.J4AxisAngle, 
+                J5AxisAngle: record.J5AxisAngle, 
+                J6AxisAngle: record.J6AxisAngle 
             }, duration: 2, delay: delay
         });
         // 使用动作记录中设置的delay值，并加上2秒的动作执行时间
@@ -2131,10 +2112,12 @@ function loadHistoricalActionGroup(key) {
                 actionRecords.records.push({
                     id: actionRecords.counter,
                     name: `动作${actionRecords.records.length + 1}`,
-                    shoulderAngle: record.shoulderAngle,
-                    elbowAngle: record.elbowAngle,
-                    wristAngle: record.wristAngle,
-                    smallAxisAngle: record.smallAxisAngle,
+                    J1AxisAngle: record.J1AxisAngle,
+                    J2AxisAngle: record.J2AxisAngle,
+                    J3AxisAngle: record.J3AxisAngle,
+                    J4AxisAngle: record.J4AxisAngle,
+                    J5AxisAngle: record.J5AxisAngle,
+                    J6AxisAngle: record.J6AxisAngle,
                     equipmentId: currentEquipment?.equipmentId,
                     delay: record.delay || 0
                 });
@@ -2160,8 +2143,65 @@ function saveActionGroup() {
         cancelButtonText: '撤销',
     })
     .then(({ value }) => {
+        // 检查本地历史动作组中是否存在相同设备编号的相同名称动作组
+        const currentEquipmentId = currentEquipment?.equipmentId;
+        let isDuplicate = false;
+        
+        if (localHistoricalActionGroups.groups[value] && currentEquipmentId) {
+            // 检查现有动作组的第一个记录的设备编号是否与当前设备编号相同
+            const existingGroup = localHistoricalActionGroups.groups[value];
+            if (existingGroup.length > 0 && existingGroup[0].equipmentId === currentEquipmentId) {
+                isDuplicate = true;
+            }
+        }
+        
+        if (isDuplicate) {
+            // 弹出选择框，让用户选择重写或重命名
+            ElMessageBox.confirm(
+                `设备 ${currentEquipmentId} 的动作组 "${value}" 已存在，您想重写还是重命名？`,
+                '动作组已存在',
+                {
+                    confirmButtonText: '重写',
+                    cancelButtonText: '重命名',
+                    type: 'warning',
+                }
+            )
+            .then(() => {
+                // 用户选择重写
+                saveActionGroupWithName(value);
+            })
+            .catch(() => {
+                // 用户选择重命名，重新弹出输入框
+                ElMessageBox.prompt('请输入新的动作组名称', '重命名', {
+                    confirmButtonText: '保存',
+                    cancelButtonText: '撤销',
+                })
+                .then(({ value: newName }) => {
+                    saveActionGroupWithName(newName);
+                })
+                .catch(() => {
+                    ElMessage({
+                        type: 'info',
+                        message: '撤销保存',
+                    });
+                });
+            });
+        } else {
+            // 不存在重复，直接保存
+            saveActionGroupWithName(value);
+        }
+    })
+    .catch(() => {
+        ElMessage({
+            type: 'info',
+            message: '撤销保存',
+        });
+    });
+    
+    // 保存动作组的辅助函数
+    function saveActionGroupWithName(name) {
         // 保存到本地历史动作组
-        localHistoricalActionGroups.groups[value] = [...currentArmRecords]; // 创建深拷贝
+        localHistoricalActionGroups.groups[name] = [...currentArmRecords]; // 创建深拷贝
         
         // 确保currentEquipment中也有对应的历史动作组结构
         if (currentEquipment && currentEquipment.group && currentEquipment.group.userData) {
@@ -2170,19 +2210,13 @@ function saveActionGroup() {
             }
             
             // 将新的动作组添加到currentEquipment
-            currentEquipment.group.userData.actionGroup[value] = [...currentArmRecords];
+            currentEquipment.group.userData.actionGroup[name] = [...currentArmRecords];
         }
         ElMessage({
             type: 'success',
-            message: `动作组：${value},保存成功`,
-        })
-    })
-    .catch(() => {
-        ElMessage({
-            type: 'info',
-            message: '撤销保存',
-        })
-    })
+            message: `动作组：${name},保存成功`,
+        });
+    }
 }
 
 // 保存当前动作组列表
@@ -2274,6 +2308,7 @@ function saveScene(fileName = 'scene.json') {
             grid: [],
             equipmentList: [], // 保存场景中的所有设备
             physics: null, // 保存物理引擎状态
+            allRoute: [], // 保存所有路线
         };
 
         // 保存物理引擎状态
@@ -2354,6 +2389,11 @@ function saveScene(fileName = 'scene.json') {
                 color1: utils.gridHelper.userData.color1,
                 color2: utils.gridHelper.userData.color2,
             })
+        }
+
+        // 保存所有路线
+        if (allRoute.value.length > 0) {
+            sceneData.allRoute = [...allRoute.value];
         }
 
         // 保存光源
@@ -2595,6 +2635,11 @@ function loadScene(file) {
             } catch (error) {
                 console.error('加载物理引擎状态失败:', error);
             }
+        }
+
+        // 加载所有路线
+        if (Array.isArray(sceneData.allRoute) && sceneData.allRoute.length > 0) {
+           allRoute.value = [...sceneData.allRoute];
         }
 
         // 递归加载设备
@@ -2854,9 +2899,8 @@ function changeCurvedRollerConveyorCurveParam() {
 function changeRoboticArmParams() {
     if (currentEquipment instanceof RoboticArm) {
         currentEquipment.bracketHeight = roboticArm.bracketHeight; // 更新机械臂支架高度
-        currentEquipment.baseHeight = roboticArm.baseHeight; // 更新机械臂基座长度
-        currentEquipment.upperArmsFrustumBottomWidth = roboticArm.upperArmsFrustumBottomWidth; // 更新机械臂大臂长度
-        currentEquipment.lowerArmHeight = roboticArm.lowerArmHeight; // 更新机械臂小臂长度
+        currentEquipment.upperArmHeight = roboticArm.upperArmHeight; // 更新机械臂大臂长度
+        currentEquipment.J4AxisHeight = roboticArm.J4AxisHeight; // 更新机械臂小臂长度
         currentEquipment.endEffectorHeight = roboticArm.endEffectorHeight; // 更新机械臂末端执行器长度
         currentEquipment.roboticArmColor = roboticArm.roboticArmColor; // 更新机械臂颜色
         currentEquipment.update(); // 调用 update 方法
@@ -2868,10 +2912,12 @@ function changeRoboticArmParams() {
 // 修改机械臂角度
 function changeRoboticArmAngle() {
     if (currentEquipment instanceof RoboticArm) {
-        currentEquipment.rotateShoulder(roboticArm.shoulderAngle); // 更新机械臂肩关节角度
-        currentEquipment.rotateElbow(roboticArm.elbowAngle); // 更新机械臂肘关节角度
-        currentEquipment.rotateWrist(roboticArm.wristAngle); // 更新机械臂腕关节角度
-        currentEquipment.rotateSmallAxis(roboticArm.smallAxisAngle); // 更新机械臂小轴角度
+        currentEquipment.rotateJ1Axis(roboticArm.J1AxisAngle); // 更新机械臂J1轴角度
+        currentEquipment.rotateJ2Axis(roboticArm.J2AxisAngle); // 更新机械臂J2轴角度
+        currentEquipment.rotateJ3Axis(roboticArm.J3AxisAngle); // 更新机械臂J3轴角度
+        currentEquipment.rotateJ4Axis(roboticArm.J4AxisAngle); // 更新机械臂J4轴角度
+        currentEquipment.rotateJ5Axis(roboticArm.J5AxisAngle); // 更新机械臂J5轴角度
+        currentEquipment.rotateJ6Axis(roboticArm.J6AxisAngle); // 更新机械臂J6轴角度
     } else {
         console.warn('Current equipment is not a RoboticArm.');
     }

@@ -52,7 +52,7 @@ class Renderer extends THREE.WebGLRenderer {
     this.controls.dampingFactor = 0.05;// 阻尼系数
     // 设置视角限制，只允许看到底面以上
     this.controls.minPolarAngle = 0; // 最小垂直角度（以弧度表示）
-    // this.controls.maxPolarAngle = Math.PI / 2; // 最大垂直角度设为90度，这样相机就无法看到底面以下
+    this.controls.maxPolarAngle = Math.PI / 2; // 最大垂直角度设为90度，这样相机就无法看到底面以下
     this.controls.update();// 必须调用一次update来初始化控制器
 
     this.shadowMap.enabled = true;// 启用阴影映射

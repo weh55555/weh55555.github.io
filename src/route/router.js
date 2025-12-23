@@ -1,4 +1,7 @@
-import { createWebHistory, createRouter } from 'vue-router'
+import { createWebHistory, createWebHashHistory, createRouter } from 'vue-router'
+
+// 获取环境变量中的基础路径
+// const baseUrl = import.meta.env.VITE_APP_BASE_URL || '/E10BizWeb/threejs/';
 
 const routes = [
   // {
@@ -7,99 +10,115 @@ const routes = [
   // },
 
   {
-    path: '/three.js',
+    path: '/',
     component: () => import('@/home.vue'),
   },
 
   //  立方体
   {
     path: '/cube',
-    component: () => import('../components/cube.vue'),
+    component: () => import('@/components/cube.vue'),
     name: "cube"
   },
 
   // 护栏
   {
     path: '/guardrail',
-    component: () => import('../components/guardrail.vue'),
+    component: () => import('@/components/guardrail.vue'),
     name: "guardrail"
   },
 
   // 周转箱
   {
     path: '/turnoverBox',
-    component: () => import('../components/turnoverBox.vue'),
+    component: () => import('@/components/turnoverBox.vue'),
     name: "turnoverBox"
   },
 
   // 堆垛机
   {
     path: '/stackerMachine',
-    component: () => import('../components/stackerMachine.vue'),
+    component: () => import('@/components/stackerMachine.vue'),
     name: "stackerMachine"
   },
 
   // 提升式堆垛机
   {
     path: '/liftingStacker',
-    component: () => import('../components/liftingStacker.vue'),
+    component: () => import('@/components/liftingStacker.vue'),
     name: "liftingStacker"
   },
 
   // 立库货架
   {
     path: '/shelves',
-    component: () => import('../components/shelves.vue'),
+    component: () => import('@/components/shelves.vue'),
     name: 'shelves'
   },
 
   // 滚筒输送线
   {
     path: '/rollerConveyor',
-    component: () => import('../components/rollerConveyor.vue'),
+    component: () => import('@/components/rollerConveyor.vue'), 
     name: 'rollerConveyor'
   },
 
   // 拐弯滚筒输送线
   {
     path: '/curvedRollerConveyor',
-    component: () => import('../components/curvedRollerConveyor.vue'),
+    component: () => import('@/components/curvedRollerConveyor.vue'),
     name: 'curvedRollerConveyor'
   },
 
   // 机械臂
   {
     path: '/roboticArm',
-    component: () => import('../components/roboticArm.vue'),
+    component: () => import('@/components/roboticArm.vue'),
     name: 'roboticArm'
   },
 
   // 2号仓库
   {
-    path: '/three.js/warehouse02',
-    component: () => import('../components/warehouse02.vue'),
+    path: '/warehouse02',
+    component: () => import('@/components/warehouse02.vue'),
     name: 'warehouse02'
   },
 
   // 设备监控
   {
     path: '/equipmentMonitor',
-    component: () => import('../components/equipmentMonitor.vue'),
+    component: () => import('@/components/equipmentMonitor.vue'),
     name: 'equipmentMonitor'
   },
 
   // 物理引擎示例
   {
     path: '/physics-example',
-    component: () => import('../components/PhysicsExample.vue'),
+    component: () => import('@/components/PhysicsExample.vue'),
     name: 'physicsExample'
   },
 
 ]
 
 const router = createRouter({
-  history: createWebHistory(),
+  history: createWebHistory('/E10BizWeb/threejs/'),
   routes,
+  scrollBehavior(to, from, savedPosition) {
+    // 路由切换时滚动到顶部
+    if (savedPosition) {
+      return savedPosition;
+    } else {
+      return { top: 0 };
+    }
+  }
 })
+
+// 导航守卫 - 设置页面标题
+router.beforeEach((to, from, next) => {
+  if (to.meta.title) {
+    document.title = `${to.meta.title} - 3D 演示`;
+  }
+  next();
+});
 
 export default router

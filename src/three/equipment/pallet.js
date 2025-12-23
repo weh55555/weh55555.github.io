@@ -18,8 +18,8 @@ export default class Pallet {
 
         // 材质配置选项
         this.materialType = options.materialType || 'wood'; // wood-木托盘  plastic-塑料托盘
-        this.woodTextureUrl = options.woodTextureUrl || '/wood_texture1.jpg';
-        this.plasticTextureUrl = options.plasticTextureUrl || '/plastic_texture.jpg';
+        this.woodTextureUrl = options.woodTextureUrl || './wood_texture1.jpg';
+        this.plasticTextureUrl = options.plasticTextureUrl || './plastic_texture.jpg';
         this.plasticColor = options.plasticColor || 0x809fff; // 默认蓝色塑料
 
         // 尺寸参数
