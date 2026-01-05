@@ -5,6 +5,7 @@
     width="500px"
     @close="handleClose"
     @confirm="handleConfirm"
+    :close-on-click-modal="false"
   >
     <el-form ref="formRef" :model="formData" :rules="rules">
       <el-form-item label="设备编号" prop="equipmentId">

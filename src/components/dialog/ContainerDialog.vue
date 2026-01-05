@@ -1,6 +1,6 @@
 <template>
   <!-- 直接使用el-dialog组件 -->
-  <el-dialog title="容器详情" v-model="visible" width="500px" @close="handleClose" @confirm="handleConfirm">
+  <el-dialog title="容器详情" v-model="visible" width="500px" @close="handleClose" @confirm="handleConfirm" :close-on-click-modal="false">
     <el-form ref="formRef">
       <el-form-item label="巷道编号">
         <el-select v-model="cotainer.aisleNo" placeholder="请选择巷道编号">

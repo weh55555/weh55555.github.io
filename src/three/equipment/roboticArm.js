@@ -2,6 +2,7 @@
 import { BaseEquipment } from "./baseEquipment";
 import * as THREE from "three";
 import gsap from 'gsap';
+import { registerGhostBox, unregisterGhostBox } from '../manger/containerManager';
 
 export default class RoboticArm extends BaseEquipment {
     constructor(scene, config = {}) {
@@ -18,6 +19,7 @@ export default class RoboticArm extends BaseEquipment {
         this.group = new THREE.Group();
         this.parts = {};
         this.bones = {};
+        this._ghostBox = null; // 用于阻挡检测的幽灵箱子
 
         this.shareMaterials = {
             bracket: new THREE.MeshPhongMaterial({
@@ -1214,11 +1216,143 @@ export default class RoboticArm extends BaseEquipment {
         return releasedBox;
     }
 
+    // 创建幽灵箱子用于碰撞检测阻挡
+    createGhostBox(originalBox) {
+        if (this._ghostBox) {
+            this.removeGhostBox();
+        }
+
+        // 获取原始箱子的世界位置
+        let targetObject = originalBox;
+        if (originalBox.group) {
+            targetObject = originalBox.group;
+        }
+        targetObject.updateMatrixWorld();
+        const worldPos = new THREE.Vector3();
+        targetObject.getWorldPosition(worldPos);
+
+        const worldQuat = new THREE.Quaternion();
+        targetObject.getWorldQuaternion(worldQuat);
+
+        // 获取原始箱子的尺寸
+        let boxLength = 4.0; // 默认长度
+        let boxWidth = 3.0;  // 默认宽度
+        let boxHeight = 2.0; // 默认高度
+        
+        // 根据箱子类型获取真实尺寸
+        if (originalBox.group && originalBox.group.name === 'carton') {
+            boxLength = originalBox.cartonLength || 6.0;
+            boxWidth = originalBox.cartonWidth || 4.0;
+            boxHeight = originalBox.cartonHeight || 2.48;
+        } else if (originalBox.group && (originalBox.group.name === 'turnoverBox' || originalBox.group.name === 'turnoverBox')) {
+            boxLength = originalBox.boxLength || 6.0;
+            boxWidth = originalBox.boxWidth || 4.0;
+            boxHeight = originalBox.boxHeight || 2.48;
+        } else if (originalBox.parts && Object.keys(originalBox.parts).length > 0) {
+            // 尝试从部件中获取尺寸
+            // 这里可以根据具体的箱子结构进行调整
+            boxLength = 6.0;
+            boxWidth = 4.0;
+            boxHeight = 2.48;
+        }
+
+        // 创建幽灵箱子（克隆几何体和材质）
+        const ghostGroup = new THREE.Group();
+        ghostGroup.userData = {
+            containerId: originalBox.containerId,
+            isGhost: true,
+            originalBoxUuid: originalBox.group ? originalBox.group.uuid : originalBox.uuid,
+            length: boxLength,
+            width: boxWidth,
+            height: boxHeight
+        };
+
+        // 克隆箱子部件
+        let hasClonedParts = false;
+        if (originalBox.parts && Object.keys(originalBox.parts).length > 0) {
+            for (const [key, part] of Object.entries(originalBox.parts)) {
+                if (part.clone) {
+                    const clonedPart = part.clone();
+                    // 确保克隆对象完全不可见
+                    clonedPart.visible = false;
+                    if (clonedPart.material) {
+                        clonedPart.material = clonedPart.material.clone();
+                        clonedPart.material.opacity = 0;
+                        clonedPart.material.transparent = true;
+                        clonedPart.material.visible = false;
+                    }
+                    ghostGroup.add(clonedPart);
+                    hasClonedParts = true;
+                }
+            }
+        } else if (originalBox.group) {
+            // 如果是 carton 结构，克隆 group 的子对象
+            originalBox.group.children.forEach(child => {
+                if (child.clone) {
+                    const clonedChild = child.clone();
+                    // 确保克隆对象完全不可见
+                    clonedChild.visible = false;
+                    if (clonedChild.material) {
+                        clonedChild.material = clonedChild.material.clone();
+                        clonedChild.material.opacity = 0;
+                        clonedChild.material.transparent = true;
+                        clonedChild.material.visible = false;
+                    }
+                    ghostGroup.add(clonedChild);
+                    hasClonedParts = true;
+                }
+            });
+        } else if (originalBox.clone) {
+            // 直接克隆原始对象
+            const clonedBox = originalBox.clone();
+            // 确保克隆对象完全不可见
+            clonedBox.visible = false;
+            if (clonedBox.material) {
+                clonedBox.material = clonedBox.material.clone();
+                clonedBox.material.opacity = 0;
+                clonedBox.material.transparent = true;
+                clonedBox.material.visible = false;
+            }
+            ghostGroup.add(clonedBox);
+            hasClonedParts = true;
+        }
+
+        // 如果没有克隆到任何部件，创建一个与原始箱子尺寸相同的立方体作为幽灵箱子
+        if (!hasClonedParts) {
+            const geometry = new THREE.BoxGeometry(boxLength, boxHeight, boxWidth);
+            const material = new THREE.MeshBasicMaterial({ color: 0xff0000, opacity: 0, transparent: true, visible: false });
+            const cube = new THREE.Mesh(geometry, material);
+            cube.visible = false;
+            ghostGroup.add(cube);
+        }
+
+        // 设置位置和旋转
+        ghostGroup.position.copy(worldPos);
+        ghostGroup.quaternion.copy(worldQuat);
+
+        // 添加到场景中
+        this.scene.add(ghostGroup);
+
+        this._ghostBox = ghostGroup;
+        registerGhostBox(this.equipmentId, ghostGroup);
+    }
+
+    // 移除幽灵箱子
+    removeGhostBox() {
+        if (this._ghostBox) {
+            unregisterGhostBox(this.equipmentId);
+            if (this._ghostBox.parent) {
+                this._ghostBox.parent.remove(this._ghostBox);
+            }
+            this._ghostBox = null;
+        }
+    }
+
     // 使用 GSAP 时间线创建复杂动作序列
     gsapComplexAction(actionSequence, baseDuration = 1) {
         const tl = gsap.timeline();
         
-        actionSequence.forEach(action => {
+        actionSequence.forEach((action, index) => {
             const duration = action.duration || baseDuration;
             const delay = action.delay || 0;
             const position = delay > 0 ? `+=${delay}` : "";
@@ -1238,14 +1372,23 @@ export default class RoboticArm extends BaseEquipment {
             } else if (action.type === 'pose') {
                 tl.add(this.gsapSetPose(action.pose, duration, action.ease), position);
             } else if (action.type === 'attach') {
-                // 在动作序列中添加吸附动作
+                // 在动作序列中添加吸附动作，先创建幽灵箱子
+                tl.add(() => {
+                    this.createGhostBox(action.box);
+                }, position);
+                
+                // 第二步：执行吸附动作
                 tl.add(() => {
                     this.attachBox(action.box);
                 }, position);
             } else if (action.type === 'release') {
-                // 在动作序列中添加释放动作
+                // 在动作序列中添加释放动作，并且释放幽灵箱子
                 tl.add(() => {
                     this.releaseBox(action.targetPosition);
+                }, position);
+                                
+                tl.add(() => {
+                    this.removeGhostBox();
                 }, position);
             }
         });

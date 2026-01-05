@@ -8,7 +8,7 @@
             </div>
             <div class="status-center">
                 <div class="system-logo">
-                    <img src="/FLUX LOGO标准版.png" alt="FLUX Logo">
+                    <img src="/FLUX LOGO.png" alt="FLUX Logo">
                 </div>
                 <div class="system-title">智能仓储数字孪生系统</div>
             </div>

@@ -1,5 +1,5 @@
 <template>
-  <el-dialog title="库位详情" v-model="visible" width="700px" @close="handleClose" @confirm="handleConfirm">
+  <el-dialog title="库位详情" v-model="visible" width="700px" @close="handleClose" @confirm="handleConfirm" :close-on-click-modal="false">
     <el-form ref="formRef">
       <el-form-item label="巷道编号" prop="aisleNo">
         <el-input v-model="shelfDetailDialogForm.aisleNo" placeholder="请输入巷道编号" />
@@ -9,6 +9,9 @@
     <el-form-item label="查询条件">
       <el-row :gutter="15">
         <el-col :span="4">
+          <el-input v-model="shelfDetailDialogForm.searchContainerId" placeholder="容器编号" @input="filterTableData" />
+        </el-col>
+        <el-col :span="4">
           <el-input v-model="shelfDetailDialogForm.searchLevel" placeholder="层" @input="filterTableData" />
         </el-col>
         <el-col :span="4">
@@ -17,7 +20,7 @@
         <el-col :span="4">
           <el-input v-model="shelfDetailDialogForm.searchRow" placeholder="排" @input="filterTableData" />
         </el-col>
-        <el-col :span="6">
+        <el-col :span="4">
           <el-select v-model="shelfDetailDialogForm.searchStatus" placeholder="状态" @change="filterTableData">
             <el-option label="全部" value="" />
             <el-option label="空" value="empty" />
@@ -26,7 +29,7 @@
             <el-option label="空取" value="empty-out" />
           </el-select>
         </el-col>
-        <el-col :span="6" style="text-align: right;">
+        <el-col :span="2" style="text-align: right;">
           <el-button size="small" @click="resetSearch">重置</el-button>
         </el-col>
       </el-row>
@@ -35,6 +38,7 @@
       <el-table-column prop="date" label="层" width="80" />
       <el-table-column prop="name" label="列" width="80" />
       <el-table-column prop="address" label="排" width="80" />
+      <el-table-column prop="containerId" label="容器编号" width="120" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="getStatusType(row.status)" disable-transitions>{{ getStatusText(row.status)
@@ -75,6 +79,7 @@ const shelfDetailDialogForm = reactive({
   visible: false,
   aisleNo: null,
   // 查询条件
+  searchContainerId: '',
   searchLevel: '',
   searchColumn: '',
   searchRow: '',
@@ -125,7 +130,8 @@ watch(() => props.modelValue, (newValue) => {
         position: `X: ${pos.x.toFixed(2)}, Y: ${pos.y.toFixed(2)}, Z: ${pos.z.toFixed(2)}`, // 坐标信息
         worldPosition: `X: ${pos.worldX.toFixed(2)}, Y: ${pos.worldY.toFixed(2)}, Z: ${pos.worldZ.toFixed(2)}`, // 世界坐标信息
         side: pos.side, // 侧别
-        status: pos.status // 状态
+        status: pos.status, // 状态
+        containerId: pos.containerId // 容器编号
       }));
       // 保存原始数据和当前显示数据
       originalTableData.value = formattedData;
@@ -146,6 +152,7 @@ watch(() => props.equipmentData, (newData) => {
 
 // 重置查询条件
 function resetSearch() {
+  shelfDetailDialogForm.searchContainerId = '';
   shelfDetailDialogForm.searchLevel = '';
   shelfDetailDialogForm.searchColumn = '';
   shelfDetailDialogForm.searchRow = '';
@@ -174,10 +181,14 @@ function getStatusText(status) {
 
 // 过滤表格数据
 function filterTableData() {
-  const { searchLevel, searchColumn, searchRow, searchStatus } = shelfDetailDialogForm;
+  const { searchContainerId, searchLevel, searchColumn, searchRow, searchStatus } = shelfDetailDialogForm;
 
   // 从原始数据中过滤
   const filteredData = originalTableData.value.filter(item => {
+    // 容器编号过滤 - 模糊查询
+    if (searchContainerId && (!item.containerId || !item.containerId.toString().includes(searchContainerId.toString()))) {
+      return false;
+    }
     // 层过滤
     if (searchLevel && item.date.toString() !== searchLevel.toString()) {
       return false;
@@ -207,6 +218,26 @@ function onTableItemClick(row) {
 
   // 高亮显示对应的库位
   highlightShelfPosition(row.date, row.name, row.address);
+  
+  // 复制容器编号到剪贴板
+  if (row.containerId) {
+    navigator.clipboard.writeText(row.containerId.toString())
+      .then(() => {
+        ElMessage({
+          message: '容器编号已复制到剪贴板',
+          type: 'success',
+          duration: 2000
+        });
+      })
+      .catch(err => {
+        console.error('复制失败:', err);
+        ElMessage({
+          message: '复制失败，请重试',
+          type: 'error',
+          duration: 2000
+        });
+      });
+  }
 }
 
 // 清除高光效果显示

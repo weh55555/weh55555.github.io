@@ -88,13 +88,17 @@ export default class rollerConveyor extends BaseEquipment {
             }),
             // 顶升移栽
             liftTransfer: new THREE.MeshPhongMaterial({
-                // color: 0xcfd1da,
-                color: 0xf1f3f3,
+                // color: 0xf0f0f0,      // 更亮的银色，明显区别于滚筒颜色
+                // color: 0xfafdff,      // 亮银色
+                color: 0xffffff,      // 更亮的银色，明显区别于滚筒颜色
+                specular: 0xffffff,   // 白色高光，增强金属感
+                shininess: 100,       // 最大光泽度，使金属更闪亮
                 side: THREE.DoubleSide // 渲染双面
             }),
             // 顶设移栽皮带
             belt: new THREE.MeshPhongMaterial({
-                color: 0x78787a,
+                // color: 0x78787a,
+                color: 0xffffff,
                 side: THREE.DoubleSide // 渲染双面
             })
         }
@@ -113,6 +117,7 @@ export default class rollerConveyor extends BaseEquipment {
         this.guardrailRemovalHistory = []; // 记录每次删除操作的段
         this.isShowBrackets = true;
         this.liftTransferFlag = false; // 是否启用输送线顶升移栽功能
+        this.liftTransferFlagUUid = null; // 顶升移栽功能唯一标识
 
         // 预定义共享几何体
         // this.shareGeometies = {
@@ -249,6 +254,7 @@ export default class rollerConveyor extends BaseEquipment {
         this.group.userData.liftTransferNum = this.liftTransferNum;
         this.group.userData.liftTransferSequence = this.liftTransferSequence;
         this.group.userData.guardrailColor = this.guardrailColor;
+        this.group.userData.liftTransferFlagUUid = this.liftTransferFlagUUid; // 顶升移栽功能唯一标识
         this.group.name = "rollerConveyor";
 
         this.scene.add(this.group);
@@ -501,6 +507,7 @@ export default class rollerConveyor extends BaseEquipment {
             this.guardrailColor = params.guardrailColor;
             this.shareMaterials.guardrail.color.set(params.guardrailColor);
         } 
+        if (params.liftTransferFlagUUid !== undefined) this.liftTransferFlagUUid = params.liftTransferFlagUUid; // 顶升移栽功能唯一标识
 
         // 触发结构重建
         this._updateAllStructure();
@@ -846,51 +853,59 @@ export default class rollerConveyor extends BaseEquipment {
     }
 
     // 激活顶升移栽（升起）
-    activateLiftTransfer(turnoverBox = null, y) {
-        if (!this.liftTransferFlag) return;
+    activateLiftTransfer(container = null, y) {
+        const timeline = gsap.timeline();
+        
+        if (!this.liftTransferFlag) return timeline;
         
         // 找到顶升移栽结构并升起
         if (this.parts.liftTransfers) {
             // 使用GSAP平滑升起
-            gsap.to(this.parts.liftTransfers.position, {
+            timeline.add(gsap.to(this.parts.liftTransfers.position, {
                 y: y,
                 duration: 1,
                 ease: 'power2.out'
-            });
+            }));
         }
         
         // 如果有周转箱，同步抬起
-        if (turnoverBox && turnoverBox.group) {
-            gsap.to(turnoverBox.group.position, {
-                y: y,
+        if (container && container.group) {
+            timeline.add(gsap.to(container.group.position, {
+                y: container.group.position.y + y,
                 duration: 1,
                 ease: 'power2.out'
-            });
+            }), "<");
         }
+        
+        return timeline;
     }
 
     // 关闭顶升移栽（降下）
-    deactivateLiftTransfer(turnoverBox = null) {
-        if (!this.liftTransferFlag) return;
+    deactivateLiftTransfer(container = null) {
+        const timeline = gsap.timeline();
+        
+        if (!this.liftTransferFlag) return timeline;
         
         // 找到顶升移栽结构并降下
         if (this.parts.liftTransfers) {
             // 使用GSAP平滑降下
-            gsap.to(this.parts.liftTransfers.position, {
+            timeline.add(gsap.to(this.parts.liftTransfers.position, {
                 y: 0,
                 duration: 1,
                 ease: 'power2.out'
-            });
+            }));
         }
         
         // 如果有周转箱，同步降下
-        if (turnoverBox && turnoverBox.group) {
-            gsap.to(turnoverBox.group.position, {
+        if (container && container.group) {
+            timeline.add(gsap.to(container.group.position, {
                 y: 0,
                 duration: 1,
                 ease: 'power2.out'
-            });
+            }));
         }
+        
+        return timeline;
     }
 
     // 检查顶升移栽是否激活

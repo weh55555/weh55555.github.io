@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { BaseEquipment } from '../equipment/baseEquipment'
 import gsap from 'gsap';
+import { registerGhostBox, unregisterGhostBox } from '../manger/containerManager';
 
 export default class StackerMachine extends BaseEquipment {
     constructor(scene, config = {}) {
@@ -17,52 +18,54 @@ export default class StackerMachine extends BaseEquipment {
         this.railGroup = new THREE.Group();//导轨容器
         this.parts = {};               // 部件集合
         this._currentBox = null;
+        this._ghostBox = null; // 用于阻挡检测的幽灵箱子
 
         this._tempVector = new THREE.Vector3();
         this._tempQuaternion = new THREE.Quaternion();
         this._tempScale = new THREE.Vector3();
 
-        this.stackerHeight = 20;// 堆垛机初始高度
+        this.stackerHeight = 40;// 堆垛机初始高度
         this.stackerAngle = 0;// 堆垛机在y轴的角度
-        this.railLength = 15;// 导轨长度
-        this.railRadium = 0.05;// 导轨半径
+        this.railLength = 80;// 导轨长度
+        this.railRadium = 0.1;// 导轨半径
         this.forkExtensionLength = 0;// 货叉伸缩长度
         this.platformLiftHeight = 0;// 载货台深降高度
         this.platformLength = 5;// 载货台长度
         this.platformWidth = 4;// 载货台宽度
         this.platformHeight = 0.2;// 载货台高度
         this.carrierRailLength = 0.5;// 载货台导轨长度
-        this.carrierRailHeight = 2.2;// 载货台导轨高度
-        this.carrierRailWidth = 1.5;// 载货台导轨宽度
+        this.carrierRailHeight = 4;// 载货台导轨高度
+        this.carrierRailWidth = 3;// 载货台导轨宽度
         this.foundationLength = this.platformLength;// 底座长度
-        this.foundationWidth = 1;// 底座宽度
+        this.foundationWidth = 2;// 底座宽度
         this.foundationHeight = this.railRadium * 2;// 底座高度(导轨半径*2)
-        this.columnLength = 0.5;// 立柱长度
+        this.columnLength = 1;// 立柱长度
         this.columnHeight = this.stackerHeight + this.foundationHeight;// 立柱高度
-        this.columnWidth = 1;// 立柱宽度
-        this.forkLength = 0.7;// 货叉长度
+        this.columnWidth = 2;// 立柱宽度
+        this.forkLength = 1.0;// 货叉长度
         this.forkHeight = 0.2;// 货叉高度
         this.forkWidth = this.platformWidth - 0.2;// 货叉宽度
-        this.safetyFoundationLength = 3;// 安全护栏底座长度
+        this.safetyFoundationLength = 6;// 安全护栏底座长度
         this.safetyFoundationHeight = this.foundationHeight;// 安全护栏底座高度
-        this.safetyFoundationWidth = 2;// 安全护栏底座宽度
+        this.safetyFoundationWidth = 4;// 安全护栏底座宽度
         this.stepLadderLength = this.railRadium * 2;// 安全护栏梯子立柱长度
-        this.safetyRoomheight = 5;
+        this.safetyRoomheight = 10;
 
         this.stepLadderHeight = this.stackerHeight - this.safetyRoomheight;// 安全护栏梯子立柱高度
         this.stepLadderWidth = this.railRadium * 2;// 安全护栏梯子立柱宽度
         this.stepWidth = this.columnWidth;// 梯子横挡宽度
-        this.stepLength = 0.1;// 梯子横档长度
-        this.stepHeight = 0.1;// 梯子横档高度
+        this.stepLength = 0.2;// 梯子横档长度
+        this.stepHeight = 0.2;// 梯子横档高度
         this.westernWallHeight = this.safetyRoomheight;
-        this.westernWallLength = 1.5;
+        this.westernWallLength = 3;
         this.westernWallWidth = this.safetyFoundationWidth;
-        this.cabinerDoorHeight = 4.5;// 电柜门高度
+
+        this.cabinerDoorHeight = 9;// 电柜门高度
         this.cabinerDoorLength = 0.2;// 电柜门长度
-        this.cabinerDoorWidth = 0.8;// 电柜门宽度
-        this.cabinerDoorHandleHeight = 0.1;// 电柜门把手高度
-        this.cabinerDoorHandleLength = 0.1;// 电柜门把手长度
-        this.cabinerDoorHandleWidth = 0.5;// 电柜门把手宽度
+        this.cabinerDoorWidth = 1.6;// 电柜门宽度
+        this.cabinerDoorHandleHeight = 0.2;// 电柜门把手高度
+        this.cabinerDoorHandleLength = 0.2;// 电柜门把手长度
+        this.cabinerDoorHandleWidth = 1.0;// 电柜门把手宽度
 
 
         this.preStackerHeight = this.stackerHeight;// 检测堆垛机高度变化
@@ -605,6 +608,113 @@ export default class StackerMachine extends BaseEquipment {
         return box;
     }
 
+    // 创建幽灵箱子用于碰撞检测阻挡
+    createGhostBox(originalBox) {
+        if (this._ghostBox) {
+            this.removeGhostBox();
+        }
+
+        // 获取原始箱子的世界位置
+        let targetObject = originalBox;
+        if (originalBox.group) {
+            targetObject = originalBox.group;
+        }
+        targetObject.updateMatrixWorld();
+        const worldPos = new THREE.Vector3();
+        targetObject.getWorldPosition(worldPos);
+
+        const worldQuat = new THREE.Quaternion();
+        targetObject.getWorldQuaternion(worldQuat);
+
+        // 创建幽灵箱子（克隆几何体和材质）
+        const ghostGroup = new THREE.Group();
+        ghostGroup.userData = {
+            containerId: originalBox.containerId,
+            isGhost: true,
+            originalBoxUuid: originalBox.group ? originalBox.group.uuid : originalBox.uuid
+        };
+
+        // 克隆箱子部件
+        let hasClonedParts = false;
+        if (originalBox.parts && Object.keys(originalBox.parts).length > 0) {
+            for (const [key, part] of Object.entries(originalBox.parts)) {
+                if (part.clone) {
+                    const clonedPart = part.clone();
+                    // 确保克隆对象完全不可见
+                    clonedPart.visible = false;
+                    if (clonedPart.material) {
+                        clonedPart.material = clonedPart.material.clone();
+                        clonedPart.material.opacity = 0;
+                        clonedPart.material.transparent = true;
+                        clonedPart.material.visible = false;
+                    }
+                    ghostGroup.add(clonedPart);
+                    hasClonedParts = true;
+                }
+            }
+        } else if (originalBox.group) {
+            // 如果是 carton 结构，克隆 group 的子对象
+            originalBox.group.children.forEach(child => {
+                if (child.clone) {
+                    const clonedChild = child.clone();
+                    // 确保克隆对象完全不可见
+                    clonedChild.visible = false;
+                    if (clonedChild.material) {
+                        clonedChild.material = clonedChild.material.clone();
+                        clonedChild.material.opacity = 0;
+                        clonedChild.material.transparent = true;
+                        clonedChild.material.visible = false;
+                    }
+                    ghostGroup.add(clonedChild);
+                    hasClonedParts = true;
+                }
+            });
+        } else if (originalBox.clone) {
+            // 直接克隆原始对象
+            const clonedBox = originalBox.clone();
+            // 确保克隆对象完全不可见
+            clonedBox.visible = false;
+            if (clonedBox.material) {
+                clonedBox.material = clonedBox.material.clone();
+                clonedBox.material.opacity = 0;
+                clonedBox.material.transparent = true;
+                clonedBox.material.visible = false;
+            }
+            ghostGroup.add(clonedBox);
+            hasClonedParts = true;
+        }
+
+        // 如果没有克隆到任何部件，创建一个简单的立方体作为幽灵箱子
+        if (!hasClonedParts) {
+            const geometry = new THREE.BoxGeometry(1, 1, 1);
+            const material = new THREE.MeshBasicMaterial({ color: 0xff0000, opacity: 0, transparent: true, visible: false });
+            const cube = new THREE.Mesh(geometry, material);
+            cube.visible = false;
+            ghostGroup.add(cube);
+        }
+
+        // 设置位置和旋转
+        ghostGroup.position.copy(worldPos);
+        ghostGroup.quaternion.copy(worldQuat);
+
+        // 添加到场景中
+        this.scene.add(ghostGroup);
+
+        this._ghostBox = ghostGroup;
+        registerGhostBox(this.equipmentId, ghostGroup);
+    }
+
+    // 移除幽灵箱子
+    removeGhostBox() {
+        if (this._ghostBox) {
+            unregisterGhostBox(this.equipmentId);
+            if (this._ghostBox.parent) {
+                this._ghostBox.parent.remove(this._ghostBox);
+            }
+            this._ghostBox = null;
+        }
+    }
+
     releaseBox(targetWorldPosition = null) {
         if (!this._currentBox) {
             console.warn("没有吸附的周转箱");
@@ -722,6 +832,11 @@ export default class StackerMachine extends BaseEquipment {
         // 添加一个小的偏移量确保货叉能够准确到达目标位置
         forkPosition += (row === 1 ? -0.2 : 0.2);
 
+        // 在伸叉前创建幽灵箱子，用于阻挡后续箱子继续前进
+        tl.add(() => {
+            this.createGhostBox(box);
+        }, 0);
+
         tl.add(this.gsapMoveTo(localPoint.x, baseDuration), "+=0.2");
         tl.add(this.gsapLiftPlatform(worldHeight - this.platformHeight / 2, baseDuration * 0.8), "+=0.2");
         tl.add(this.gsapExtendFork(forkPosition, baseDuration * 0.8), "+=0.2");
@@ -730,7 +845,11 @@ export default class StackerMachine extends BaseEquipment {
         }, "+=0.2");
         tl.add(this.gsapLiftPlatform(worldHeight + 0.5, baseDuration * 0.8), "+=0.2");
 
+        // 收缩叉子后移除幽灵箱子，后续箱子可以继续前进
         tl.add(this.gsapExtendFork(0, baseDuration * 0.8), "+=0.2");
+        tl.add(() => {
+            this.removeGhostBox();
+        }, "-=0.2");
 
         return tl;
     }

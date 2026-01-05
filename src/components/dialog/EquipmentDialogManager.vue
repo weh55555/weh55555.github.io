@@ -76,10 +76,13 @@ watch(() => props.visible, (newVisible) => {
       conveyorDialogVisible.value = true;
     } else if (props.equipmentType === 'singleDeepShelf') {
       shelfDialogVisible.value = true;
-    } else if (props.equipmentType === 'turnoverBox') {
+    } else if (props.equipmentType === 'turnoverBox' || props.equipmentType === 'carton') {
       containerDialogVisible.value = true;
     } else if (props.equipmentType === 'roboticArm') {
       roboticArmDialogVisible.value = true;
+    } else {
+      // 其他设备类型，不显示对话框
+      emit('update:visible', false);
     }
   } else {
     // 关闭所有对话框

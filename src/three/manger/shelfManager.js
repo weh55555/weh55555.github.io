@@ -9,14 +9,14 @@ export function getShelfById(aisleNo) {
 export function registerShelf(shelf) {
     if (shelf.aisleNo) {
         globalShelfMap.set(shelf.aisleNo, shelf);
-        console.log("注册货架",globalShelfMap)
+        // console.log("注册货架",globalShelfMap)
     }
 }
 
 // 卸载设备时移除
 export function unregisterShelf(aisleNo) {
     globalShelfMap.delete(aisleNo);
-    console.log("卸载货架",globalShelfMap);
+    // console.log("卸载货架",globalShelfMap);
 }
 
 // 获取所有货架的键（aisleNo）

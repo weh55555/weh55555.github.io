@@ -1,6 +1,6 @@
 <template>
   <!-- 直接使用el-dialog组件 -->
-  <el-dialog title="机械臂详情" v-model="visible" width="500px" @close="handleClose" @confirm="handleConfirm">
+  <el-dialog title="机械臂详情" v-model="visible" width="500px" @close="handleClose" @confirm="handleConfirm" :close-on-click-modal="false">
     <el-form ref="formRef" :model="formData" :rules="rules">
       <el-form-item label="设备编号" prop="equipmentId">
         <el-input v-model="formData.equipmentId" placeholder="请输入设备编号" />

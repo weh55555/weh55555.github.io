@@ -17,6 +17,9 @@ export default class RouteMarker {
     this.routes = [];
     this.currentRouteIndex = -1;
     this.currentRouteColor = '#00ffff'; // 默认路线颜色
+    this.routeType = 'main'; // 默认主线
+    this.currentBranchParentIndex = -1; // 支线所属的主线索引
+    this.currentBranchParentName = -1; // 支线所属的主线名称
 
     // 事件系统
     this.events = {};
@@ -34,6 +37,22 @@ export default class RouteMarker {
     };
   }
 
+  // 设置路线类型
+  setRouteType(type) {
+    this.routeType = type;
+    if (type === 'branch') {
+      // 如果是支线模式，需要选择主线作为父路线
+      if (this.routes.length === 0) {
+        this.messageSystem.showMessage('请先创建主线，再创建支线', 'warning');
+      } else {
+        this.messageSystem.showMessage('请选择支线汇入的主线', 'info');
+      }
+    } else {
+      this.currentBranchParentIndex = -1;
+      this.currentBranchParentName = -1;
+    }
+  }
+
   // 事件系统方法
   on(event, callback) {
     if (!this.events[event]) {
@@ -48,9 +67,9 @@ export default class RouteMarker {
     }
   }
 
-  emit(event, data) {
+  emit(event, ...args) {
     if (this.events[event]) {
-      this.events[event].forEach(callback => callback(data));
+      this.events[event].forEach(callback => callback(...args));
     }
   }
 
@@ -88,20 +107,47 @@ export default class RouteMarker {
       const intersect = intersects[0];
       const point = intersect.point;
 
+      // 支线模式下先选择父路线
+      if (this.routeType === 'branch' && this.currentBranchParentName === -1) {
+        // 查找点击的标记点属于哪个主线
+        for (let i = 0; i < this.routes.length; i++) {
+          const route = this.routes[i];
+          if (route.markers.includes(intersect.object)) {
+            this.currentBranchParentIndex = i;
+            this.currentBranchParentName = route.name;
+            this.messageSystem.showMessage(`已选择主线 "${route.name}" 作为支线父路线`, 'success');
+            return;
+          }
+        }
+        this.messageSystem.showMessage('请点击主线的标记点来选择父路线', 'warning');
+        return;
+      }
+
       // 添加标注点
-    const roundedPoint = new THREE.Vector3(
-      parseFloat(point.x.toFixed(2)),
-      parseFloat(point.y.toFixed(2)),
-      parseFloat(point.z.toFixed(2))
-    );
-    this.addRoutePoint(roundedPoint);
+      const roundedPoint = new THREE.Vector3(
+        parseFloat(point.x.toFixed(2)),
+        parseFloat(point.y.toFixed(2)),
+        parseFloat(point.z.toFixed(2))
+      );
+
+      // 检查liftTransferFlag，如果为TRUE则保存uuid
+      let uuid = null;
+      if (this.currentEquipment && this.currentEquipment.liftTransferFlag === true) {
+        uuid = this.currentEquipment.group.userData.liftTransferFlagUUid;
+      }
+      
+      this.addRoutePoint(roundedPoint, uuid);
     } else {
-      this.messageSystem.showMessage('请点击输送线添加标注点', 'warning');
+      if (this.routeType === 'branch' && this.currentBranchParentIndex === -1) {
+        this.messageSystem.showMessage('请点击主线的标记点来选择父路线', 'warning');
+      } else {
+        this.messageSystem.showMessage('请点击输送线添加标注点', 'warning');
+      }
     }
   }
 
   // 添加路线点
-  addRoutePoint(point) {
+  addRoutePoint(point, uuid = null) {
     // 创建路线标记
     const markerGeometry = new THREE.SphereGeometry(0.3, 16, 16);
     const markerMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
@@ -111,15 +157,43 @@ export default class RouteMarker {
     // 添加到场景
     this.scene.add(marker);
 
-    // 保存标记和点
+    // 保存标记和点（包含uuid信息）
     this.routeMarkers.push(marker);
-    this.routePoints.push(point.clone());
+    this.routePoints.push({
+      point: point.clone(),
+      uuid: uuid
+    });
 
     // 更新路线线
     this.updateRouteLine();
 
-    // 触发事件
-    this.emit('point-added', point);
+    // 触发事件，包含uuid信息
+    this.emit('point-added', point, uuid);
+  }
+
+  // 添加方向箭头
+  addDirectionArrow(route) {
+    if (route.points.length < 2) return;
+
+    // 起点箭头
+    const startPoint = route.points[0].point;
+    const startArrow = this.createArrow(startPoint, route.points[1].point, route.color);
+    this.scene.add(startArrow);
+    route.markers.push(startArrow);
+
+    // 终点箭头
+    const endPoint = route.points[route.points.length - 1].point;
+    const prevPoint = route.points[route.points.length - 2].point;
+    const endArrow = this.createArrow(endPoint, prevPoint, route.color);
+    this.scene.add(endArrow);
+    route.markers.push(endArrow);
+  }
+
+  // 创建箭头
+  createArrow(position, target, color) {
+    const direction = new THREE.Vector3().subVectors(target, position).normalize();
+    const arrowHelper = new THREE.ArrowHelper(direction, position, 1, color, 0.5, 0.3);
+    return arrowHelper;
   }
 
   // 更新路线线
@@ -133,8 +207,11 @@ export default class RouteMarker {
       return;
     }
 
+    // 提取所有点坐标
+    const pointCoordinates = this.routePoints.map(item => item.point);
+
     // 创建路线线几何体
-    const lineGeometry = new THREE.BufferGeometry().setFromPoints(this.routePoints);
+    const lineGeometry = new THREE.BufferGeometry().setFromPoints(pointCoordinates);
 
     // 创建路线线材质
     const lineMaterial = new THREE.LineBasicMaterial({
@@ -181,7 +258,9 @@ export default class RouteMarker {
       markers: [...this.routeMarkers],
       line: this.routeLine,
       color: color,
-      length: this.calculateRouteLength()
+      length: this.calculateRouteLength(),
+      routeType: this.routeType,
+      parentName: this.routeType === 'branch' ? this.currentBranchParentName : -1
     };
 
     if (this.currentRouteIndex >= 0) {
@@ -201,6 +280,9 @@ export default class RouteMarker {
       this.currentRouteIndex = this.routes.length - 1;
     }
 
+    // 添加方向箭头
+    this.addDirectionArrow(route);
+
     this.updateRouteColor(this.routes.length - 1, color);
 
     // 重置当前路线
@@ -208,6 +290,8 @@ export default class RouteMarker {
     this.routeMarkers = [];
     this.routeLine = null;
     this.currentRouteColor = '#00ffff';
+    this.currentBranchParentIndex = -1;
+    this.currentBranchParentName = -1;
 
     return true;
   }
@@ -237,6 +321,17 @@ export default class RouteMarker {
       this.scene.add(route.line);
     }
 
+    // 如果是支线，同时显示对应的主线
+    if (route.routeType === 'branch' && route.parentName) {
+      const mainRoute = this.routes.find(r => r.name === route.parentName);
+      if (mainRoute) {
+        mainRoute.markers.forEach(marker => this.scene.add(marker));
+        if (mainRoute.line) {
+          this.scene.add(mainRoute.line);
+        }
+      }
+    }
+
     // 更新当前路线索引
     this.currentRouteIndex = index;
 
@@ -251,6 +346,22 @@ export default class RouteMarker {
         this.scene.remove(route.line);
       }
     });
+  }
+
+  // 显示指定路线
+  showRoute(index) {
+    if (index < 0 || index >= this.routes.length) {
+      this.messageSystem.showMessage('无效的路线索引', 'error');
+      return false;
+    }
+
+    const route = this.routes[index];
+    route.markers.forEach(marker => this.scene.add(marker));
+    if (route.line) {
+      this.scene.add(route.line);
+    }
+
+    return true;
   }
 
   // 删除路线
@@ -353,6 +464,36 @@ export default class RouteMarker {
       return null;
     }
 
+    // 支线模式下检查终点是否与主线相交
+    if (this.routeType === 'branch' && this.currentBranchParentIndex !== -1) {
+      const parentRoute = this.routes[this.currentBranchParentIndex];
+      const firstPoint = this.routePoints[0].point;
+      const lastPoint = this.routePoints[this.routePoints.length - 1].point;
+      
+      // 检查支线的起点或终点是否与主线的任意线段相交（而不仅仅是点）
+      let intersects = false;
+      for (let i = 1; i < parentRoute.points.length; i++) {
+        const startPoint = parentRoute.points[i - 1].point;
+        const endPoint = parentRoute.points[i].point;
+        
+        // 计算起点到线段的最短距离
+        const startDistance = this.pointToLineDistance(firstPoint, startPoint, endPoint);
+        // 计算终点到线段的最短距离
+        const endDistance = this.pointToLineDistance(lastPoint, startPoint, endPoint);
+        
+        // 只要起点或终点距离主线线段小于2个单位，就认为相交
+        if (startDistance < 2.0 || endDistance < 2.0) { // 允许2个单位的误差
+          intersects = true;
+          break;
+        }
+      }
+      
+      if (!intersects) {
+        this.messageSystem.showMessage('支线起点或终点未与主线相交，请调整位置（允许2个单位误差）', 'warning');
+        return null;
+      }
+    }
+
     // 计算路线长度
     const length = this.calculateRouteLength();
 
@@ -360,7 +501,9 @@ export default class RouteMarker {
     const routeData = {
       points: [...this.routePoints],
       length: parseFloat(length.toFixed(2)),
-      color: this.currentRouteColor
+      color: this.currentRouteColor,
+      type: this.routeType,
+      parentIndex: this.currentBranchParentName
     };
 
     // 触发路线完成事件
@@ -375,9 +518,22 @@ export default class RouteMarker {
   calculateRouteLength() {
     let length = 0;
     for (let i = 1; i < this.routePoints.length; i++) {
-      length += this.routePoints[i].distanceTo(this.routePoints[i - 1]);
+      length += this.routePoints[i].point.distanceTo(this.routePoints[i - 1].point);
     }
     return parseFloat(length.toFixed(2));
+  }
+
+  // 计算点到线段的最短距离
+  pointToLineDistance(point, lineStart, lineEnd) {
+    const v = lineEnd.clone().sub(lineStart);
+    const w = point.clone().sub(lineStart);
+    const c1 = w.dot(v);
+    if (c1 <= 0) return w.length();
+    const c2 = v.dot(v);
+    if (c2 <= c1) return point.distanceTo(lineEnd);
+    const b = c1 / c2;
+    const pb = lineStart.clone().add(v.multiplyScalar(b));
+    return point.distanceTo(pb);
   }
 
   // 切换路线标注模式
@@ -404,25 +560,43 @@ export default class RouteMarker {
     // 添加新路线
     newRoutes.forEach(route => {
       // 对路线点进行四舍五入到两位小数
-      const roundedPoints = route.points.map(point => {
-        return new THREE.Vector3(
-          parseFloat(point.x.toFixed(2)),
-          parseFloat(point.y.toFixed(2)),
-          parseFloat(point.z.toFixed(2))
-        );
+      const roundedPoints = route.points.map(item => {
+        // 检查item是否包含point属性（新结构）或直接是Vector3对象（旧结构）
+        if (item.point) {
+          // 新结构：包含point和uuid
+          return {
+            point: new THREE.Vector3(
+              parseFloat(item.point.x.toFixed(2)),
+              parseFloat(item.point.y.toFixed(2)),
+              parseFloat(item.point.z.toFixed(2))
+            ),
+            uuid: item.uuid
+          };
+        } else {
+          // 旧结构：直接是Vector3对象
+          return {
+            point: new THREE.Vector3(
+              parseFloat(item.x.toFixed(2)),
+              parseFloat(item.y.toFixed(2)),
+              parseFloat(item.z.toFixed(2))
+            ),
+            uuid: null
+          };
+        }
       });
 
       // 创建标记点
-      const markers = roundedPoints.map(point => {
+      const markers = roundedPoints.map(item => {
         const markerGeometry = new THREE.SphereGeometry(0.3, 16, 16);
         const markerMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
         const marker = new THREE.Mesh(markerGeometry, markerMaterial);
-        marker.position.copy(point);
+        marker.position.copy(item.point);
         return marker;
       });
 
       // 创建路线线
-      const lineGeometry = new THREE.BufferGeometry().setFromPoints(roundedPoints);
+      const pointCoordinates = roundedPoints.map(item => item.point);
+      const lineGeometry = new THREE.BufferGeometry().setFromPoints(pointCoordinates);
       const lineMaterial = new THREE.LineBasicMaterial({
         color: route.color,
         linewidth: 2
@@ -470,4 +644,5 @@ export default class RouteMarker {
     // 清除事件
     this.events = {};
   }
+
 }

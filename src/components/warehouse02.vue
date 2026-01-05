@@ -1,5 +1,30 @@
 ﻿<template>
     <div class="splitter-container">
+    <div style="position: fixed; bottom: 20px; right: 20px; z-index: 2000;">
+        <el-tooltip effect="light" content="期待您宝贵的建议" placement="top">
+            <el-affix position="bottom">
+                <el-link 
+                    icon="ChatDotRound"
+                    href="https://www.kdocs.cn/l/cnZ16vjlMO42" 
+                    target="_blank"
+                    style="
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 50%;
+                        background-color: white;
+                        color: #409EFF;
+                        text-decoration: none;
+                        box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+                        transition: all 0.3s ease;
+                    "
+                    :underline="false"
+                ></el-link>
+            </el-affix>
+        </el-tooltip>
+    </div>
         <!-- 外层水平分割器，分为两列 -->
         <el-splitter layout="horizontal" lazy>
 
@@ -7,33 +32,25 @@
             <el-splitter-panel size="20%" :min="200">
                 <el-splitter layout="vertical" lazy>
                     <!-- 第一行 -->
-                    <el-splitter-panel size="50%">
+                    <el-splitter-panel size="25%">
                         <div class="demo-panel">
-                            <el-tree style="max-width: 600px" :data="data" node-key="id" @node-click="handleNodeClick"
-                                draggable @node-drag-start="onTreeNodeDragStart" />
-                        </div>
-                    </el-splitter-panel>
-
-
-                    <!-- 第二行 -->
-                    <el-splitter-panel>
-                        <div class="demo-panel">
-                            <div class="globalSetting" v-show="visible.globalSetting">
-                                <div>
-                                    <h2>全局设置</h2>
+                            <div class="globalSetting" v-show="visible.globalSetting" style="border: 1px solid #e0e0e0; padding: 15px; border-radius: 4px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <h2 style="margin: 0;">全局设置</h2>
+                                    <img src="/public/FLUX LOGO.png" width="50%" height="40px" >
                                 </div>
-                                <div>
+                                <!-- <div>
                                     <span class="demonstration">开发者模式</span>
                                     <el-switch v-model="view.lock" @change="lockView" />
-                                </div>
-                                <span class="demonstration">视角控制</span>
+                                </div> -->
+                                <!-- <span class="demonstration">视角控制</span>
                                 <div>
                                     <el-button type="primary" text size="small" @click="setTopView()">俯视视角</el-button>
                                     <el-button type="primary" text size="small"
                                         @click="toggleFirstPersonView()">第一人称视角</el-button>
                                     <el-button type="primary" text size="small"
                                         @click="openObjectFollowing()">跟随视角</el-button>
-                                </div>
+                                </div> -->
                                 <div>
                                     <span class="demonstration">保存场景</span>
                                     <el-button type="primary" text size="small" @click="openBox()">保存</el-button>
@@ -44,15 +61,34 @@
                                 </div>
                                 <div>
                                     <el-button type="primary" text size="small"
-                                        @click="popOver.storageDialogVisible = true">入库动画</el-button>
+                                        @click="popOver.storageDialogVisible = true">入库操作</el-button>
                                     <el-button type="primary" text size="small"
-                                        @click="popOver.outStorageDialogVisible = true">出库动画</el-button>
+                                        @click="popOver.outStorageDialogVisible = true">出库操作</el-button> 
                                 </div>
                             </div>
+                        </div>
+                    </el-splitter-panel>
+
+                    <!-- 第二行 -->
+                    <el-splitter-panel size="30%">
+                        <div class="demo-panel">
+                            <el-tree style="max-width: 600px" :data="data" node-key="id" @node-click="handleNodeClick"
+                                draggable @node-drag-start="onTreeNodeDragStart" />
+                        </div>
+                    </el-splitter-panel>
+
+                    <!-- 第三行 -->
+                    <el-splitter-panel size="45%">
+                        <div class="demo-panel">
                             <div class="setting" v-show="visible.view">
                                 <span class="demonstration">视角解锁</span>
                                 <div>
                                     <el-switch v-model="view.lock" @change="lockView" />
+                                </div>
+                                <span class="demonstration">视角转动速度</span>
+                                <div>
+                                    <el-slider v-model="view.rotateSpeed" :min="0" :max="1" :step="0.1" show-input
+                                        size="small" @input="changeRotateSpeed()"/>
                                 </div>
                                 <span class="demonstration">微调步长</span>
                                 <div>
@@ -200,6 +236,11 @@
                                     <el-slider v-model="carton.height" :min="1" :max="6" :step="0.5" show-input
                                         size="small" @input="changeCartonParam" />
                                 </div>
+                                <div class="demonstration">纸箱角度</div>
+                                <div>
+                                    <el-slider v-model="carton.angle" :min="0" :max="360" :step="90" show-input
+                                        size="small" @input="changeCartonParam" />
+                                </div>
 
                             </div>
                             <div class="container" v-show="visible.turnoverBox">
@@ -266,12 +307,12 @@
                                 </div>
                                 <span class="demonstration">堆垛机高度</span>
                                 <div>
-                                    <el-slider v-model="liftingStacker.height" :min="5" :max="50" :step="1" show-input
+                                    <el-slider v-model="liftingStacker.height" :min="30" :max="80" :step="1" show-input
                                         size="small" @input="changeLiftingStackerParam" />
                                 </div>
                                 <span class="demonstration">导轨长度</span>
                                 <div>
-                                    <el-slider v-model="liftingStacker.length" :min="5" :max="30" :step="1" show-input
+                                    <el-slider v-model="liftingStacker.length" :min="30" :max="120" :step="1" show-input
                                         size="small" @input="changeLiftingStackerParam" />
                                 </div>
                                 <span class="demonstration">载货台长度</span>
@@ -300,7 +341,7 @@
                             </div>
                             <div class="equipment" v-show="visible.singleDeepshelf">
                                 <div>
-                                    <h2>单深位货架</h2>
+                                    <h2>立库货架</h2>
                                 </div>
                                 <span class="demonstration">库位高度</span>
                                 <div>
@@ -472,34 +513,35 @@
                                 <h2>机械臂</h2>
                                 <span class="demonstration">J1轴角度</span>
                                 <div>
-                                    <el-slider v-model="roboticArm.J1AxisAngle" :min="-180" :max="180" :step="1"
+                                    <el-slider v-model="roboticArm.J1AxisAngle" :min="-180" :max="180" :step="0.5"
                                         show-input size="small" @input="changeRoboticArmAngle()" />
                                 </div>
                                 <span class="demonstration">J2轴角度</span>
                                 <div>
-                                    <el-slider v-model="roboticArm.J2AxisAngle" :min="-180" :max="180" :step="1"
+                                    <el-slider v-model="roboticArm.J2AxisAngle" :min="-180" :max="180" :step="0.5"
                                         show-input size="small" @input="changeRoboticArmAngle()" />
                                 </div>
                                 <span class="demonstration">J3轴角度</span>
                                 <div>
-                                    <el-slider v-model="roboticArm.J3AxisAngle" :min="-180" :max="180" :step="1"
+                                    <el-slider v-model="roboticArm.J3AxisAngle" :min="-180" :max="180" :step="0.5"
                                         show-input size="small" @input="changeRoboticArmAngle()" />
                                 </div>
                                 <span class="demonstration">J4轴角度</span>
                                 <div>
-                                    <el-slider v-model="roboticArm.J4AxisAngle" :min="-180" :max="180" :step="1"
+                                    <el-slider v-model="roboticArm.J4AxisAngle" :min="-180" :max="180" :step="0.5"
                                         show-input size="small" @input="changeRoboticArmAngle()" />
                                 </div>
                                 <span class="demonstration">J5轴角度</span>
                                 <div>   
-                                    <el-slider v-model="roboticArm.J5AxisAngle" :min="-180" :max="180" :step="1"
+                                    <el-slider v-model="roboticArm.J5AxisAngle" :min="-180" :max="180" :step="0.5"
                                         show-input size="small" @input="changeRoboticArmAngle()" />
                                 </div>
                                 <span class="demonstration">J6轴角度</span> 
                                 <div>
-                                    <el-slider v-model="roboticArm.J6AxisAngle" :min="-180" :max="180" :step="1"
+                                    <el-slider v-model="roboticArm.J6AxisAngle" :min="-180" :max="180" :step="0.5"
                                         show-input size="small" @input="changeRoboticArmAngle()" />
                                 </div>
+                                <el-divider />
                                 <span class="demonstration">支架高度</span>
                                 <div>
                                     <el-slider v-model="roboticArm.bracketHeight" :min="2" :max="7" :step="0.1"
@@ -526,6 +568,29 @@
                                         color-format="hex" @change="changeRoboticArmParams()" />
                                 </div>
                             </div>
+                            <div class="equipment" v-show="visible.textPrompt">
+                                <h2>文本提示</h2>
+                                <span class="demonstration">字体大小</span>
+                                <div>
+                                    <el-slider v-model="textPrompt.fontSize" :min="10" :max="40" :step="1"
+                                        show-input size="small" @input="changeTextPromptParams()" />
+                                </div>
+                                <span class="demonstration">x轴角度</span>
+                                <div>
+                                    <el-slider v-model="textPrompt.xAngle" :min="-180" :max="180" :step="0.5"
+                                        show-input size="small" @input="changeTextPromptParams()" />
+                                </div>
+                                <span class="demonstration">y轴角度</span>
+                                <div>
+                                    <el-slider v-model="textPrompt.yAngle" :min="-180" :max="180" :step="0.5"
+                                        show-input size="small" @input="changeTextPromptParams()" />
+                                </div>
+                                <span class="demonstration">z轴角度</span>
+                                <div>
+                                    <el-slider v-model="textPrompt.zAngle" :min="-180" :max="180" :step="0.5"
+                                        show-input size="small" @input="changeTextPromptParams()" />
+                                </div>
+                            </div>
                         </div>
                     </el-splitter-panel>
                 </el-splitter>
@@ -534,7 +599,7 @@
 
             <!-- 第二列 -->
             <el-splitter-panel>
-                <div class="demo-panel">
+                <div class="demo-canvas">
                     <div class="canvas-container" @drop="onDrop" @dragover.prevent>
                         <canvas id="c"></canvas>
                     </div>
@@ -554,6 +619,7 @@
         </div>
     </el-popover>
 
+    <!-- 机械臂动画录制组件 -->
     <div class="control-panel" v-show="visible.roboticArm">
         <h3>机械臂动作录制</h3>        
         <button class="reset-action-group" @click="setInitialPose">重置初始姿态</button>
@@ -634,7 +700,19 @@
         </div>
     </div>
     </div>
+    <!-- 悬浮框显示区域 -->
+    <div v-if="tooltip.visible" class="tooltip"
+        :style="{ top: tooltip.y + 'px', left: tooltip.x + 'px' }"
+    >
+        <div>J1轴角度: {{ tooltip.data.J1AxisAngle }}°</div>
+        <div>J2轴角度: {{ tooltip.data.J2AxisAngle }}°</div>
+        <div>J3轴角度: {{ tooltip.data.J3AxisAngle }}°</div>
+        <div>J4轴角度: {{ tooltip.data.J4AxisAngle }}°</div>
+        <div>J5轴角度: {{ tooltip.data.J5AxisAngle }}°</div>
+        <div>J6轴角度: {{ tooltip.data.J6AxisAngle }}°</div>
+    </div>
 
+    <!-- 路线规划组件 -->
     <RouteMarkerComponent 
       v-if="visible.rollerConveyor || visible.curvedRollerConveyor || isRouteMarking" 
       :scene="scene" 
@@ -647,84 +725,32 @@
       @update:allRoute="allRoute = $event"
     />
 
-
-    <!-- 入库动画弹出框 -->
-    <el-dialog v-model="popOver.storageDialogVisible" title="入库动画" width="500">
-        <template #footer>
-            <div class="dialog-footer">
-                <div class="form-item">
-                    <span class="form-label">巷道编号：</span>
-                    <el-input v-model="popOver.aisleNo" style="width: 200px" placeholder="请输入巷道编号" />
-                </div>
-                <div class="form-item">
-                    <span class="form-label">层：</span>
-                    <el-input v-model="popOver.layer" style="width: 200px" placeholder="请输入层" />
-                </div>
-                <div class="form-item">
-                    <span class="form-label">列：</span>
-                    <el-input v-model="popOver.column" style="width: 200px" placeholder="请输入列" />
-                </div>
-                <div class="form-item">
-                    <span class="form-label">排：</span>
-                    <el-input v-model="popOver.row" style="width: 200px" placeholder="请输入排" />
-                </div>
-                <div style="margin-top: 15px; display: flex; justify-content: flex-end;">
-                    <el-button @click="dialogVisible = false">取消</el-button>
-                    <el-button type="primary" @click="storageDialog()">
-                        确定
-                    </el-button>
-                </div>
-            </div>
-        </template>
-    </el-dialog>
-
-    <!-- 出库动画弹出框 -->
-    <el-dialog v-model="popOver.outStorageDialogVisible" title="出库动画" width="500">
-        <template #footer>
-            <div class="dialog-footer">
-                <div class="form-item">
-                    <span class="form-label">巷道编号：</span>
-                    <el-input v-model="popOver.aisleNo" style="width: 200px" placeholder="请输入巷道编号" />
-                </div>
-                <div class="form-item">
-                    <span class="form-label">层：</span>
-                    <el-input v-model="popOver.layer" style="width: 200px" placeholder="请输入层" />
-                </div>
-                <div class="form-item">
-                    <span class="form-label">列：</span>
-                    <el-input v-model="popOver.column" style="width: 200px" placeholder="请输入列" />
-                </div>
-                <div class="form-item">
-                    <span class="form-label">排：</span>
-                    <el-input v-model="popOver.row" style="width: 200px" placeholder="请输入排" />
-                </div>
-                <div style="margin-top: 15px; display: flex; justify-content: flex-end;">
-                    <el-button @click="dialogVisible = false">取消</el-button>
-                    <el-button type="primary" @click="outStorageDialog()">
-                        确定
-                    </el-button>
-                </div>
-            </div>
-        </template>
-    </el-dialog>
-
     <!-- 设备对话框管理器 -->
     <EquipmentDialogManager :equipment-type="dialogEquipmentType" :equipment-data="dialogEquipmentData"
         :visible="dialogVisible" @update:visible="dialogVisible = $event" />
 
-    <!-- 悬浮框显示区域 -->
-    <div 
-        v-if="tooltip.visible" 
-        class="tooltip"
-        :style="{ top: tooltip.y + 'px', left: tooltip.x + 'px' }"
-    >
-        <div>J1轴角度: {{ tooltip.data.J1AxisAngle }}°</div>
-        <div>J2轴角度: {{ tooltip.data.J2AxisAngle }}°</div>
-        <div>J3轴角度: {{ tooltip.data.J3AxisAngle }}°</div>
-        <div>J4轴角度: {{ tooltip.data.J4AxisAngle }}°</div>
-        <div>J5轴角度: {{ tooltip.data.J5AxisAngle }}°</div>
-        <div>J6轴角度: {{ tooltip.data.J6AxisAngle }}°</div>
-    </div>
+    <!-- 动画模拟组件 -->
+    <AnimationSimulation 
+        :scene="scene"
+        :visible="{ 
+            storage: popOver.storageDialogVisible, 
+            outStorage: popOver.outStorageDialogVisible,
+            cargoGoods: popOver.cargoGoodsDialogVisible 
+        }" 
+        :form-data="popOver" 
+        :allRoute="allRoute"
+        @update:visible="(newVisible) => {
+            popOver.storageDialogVisible = newVisible.storage;
+            popOver.outStorageDialogVisible = newVisible.outStorage;
+            popOver.cargoGoodsDialogVisible = newVisible.cargoGoods;
+        }" 
+        @animation-complete="(type, containerId) => {
+            ElMessage.success(type === 'storage' ? `容器${containerId}入库操作完成` : `容器${containerId}出库操作完成`);
+        }"
+        @animation-error="(type, error) => {
+            ElMessage.error(type === 'storage' ? `容器${containerId}入库操作失败` : `容器${containerId}出库操作失败`);
+        }"
+    />
 </template>
 
 <script setup>
@@ -732,15 +758,16 @@ import { onMounted, ref, reactive, shallowRef, markRaw } from 'vue';
 import { DragControls } from 'three/examples/jsm/controls/DragControls';
 import { ElNotification, ElMessageBox, ElMessage, ElSlider, ElColorPicker } from 'element-plus';
 import * as THREE from 'three';
-import Utils from "../three/utils";
-import Renderer from "../three/renderer";
-import Physics from '../three/physics';
+import Utils from "@/three/utils";
+import Renderer from "@/three/renderer";
+import Physics from '@/three/physics';
 import LiftingStacker from '@/three/equipment/liftingStacker';
 import SingleDeepShelf from '@/three/equipment/ASRSShelf';
 import RollerConveyor from '@/three/equipment/rollerConveyor';
 import CurvedRollerConveyor from '@/three/equipment/curvedRollerConveyor';
 import TurnoverBox from '@/three/equipment/turnoverBox';
 import Pallet from '@/three/equipment/pallet';
+import TextPrompt from '@/three/equipment/textPrompt.js';
 import ContainerManager from '@/three/manger/containerManager';
 import Carton from '@/three/equipment/carton';
 import RoboticArm from '@/three/equipment/roboticArm';
@@ -749,8 +776,9 @@ import { setContainerManager } from '@/three/webSocket/handlers';
 import { getDeviceById, unregisterDevice } from '@/three/manger/equipmentManager';
 import { getShelfById, unregisterShelf } from '@/three/manger/shelfManager';
 import { commandHandlers } from '@/three/webSocket/handlers';
-import EquipmentDialogManager from './dialog/EquipmentDialogManager.vue';
-import RouteMarkerComponent from './RouteMarkerComponent.vue';
+import EquipmentDialogManager from '@/components/dialog/EquipmentDialogManager.vue';
+import RouteMarkerComponent from '@/components/component/RouteMarkerComponent.vue';
+import AnimationSimulation from '@/components/dialog/animationSimulation.vue';
 const data = [
     {
         label: '基础设置',
@@ -765,7 +793,7 @@ const data = [
             {
                 label: '护栏',
                 children: [
-                    { label: '护栏', type: 'guardrail', isLeaf: true },
+                    { label: '铁护栏', type: 'guardrail', isLeaf: true },
                 ]
             },
             {
@@ -779,11 +807,11 @@ const data = [
             {
                 label: '堆垛机',
                 children: [
-                    { label: '提升式堆垛机', type: 'liftingStacker', isLeaf: true },
+                    { label: '箱式堆垛机', type: 'liftingStacker', isLeaf: true },
                 ],
             },
             {
-                label: '立库库位',
+                label: '货架',
                 children: [
                     { label: '立库货架', type: 'singleDeepShelf', isLeaf: true },
                 ],
@@ -798,9 +826,14 @@ const data = [
             {
                 label: '机械臂',
                 children: [
-                    { label: '机械臂', type: 'roboticArm', isLeaf: true },
+                    { label: '码垛机械臂', type: 'roboticArm', isLeaf: true },
                 ],
-            },
+            },{
+                label: '提示',
+                children: [
+                    { label: '文本提示', type: 'textPrompt', isLeaf: true },
+                ]
+            }
         ],
     }
 ];
@@ -813,6 +846,7 @@ const view = reactive({
     lock: true,
     viewModel: null,
     step: 0.5,
+    rotateSpeed : 0.5,
 });
 
 // 灯光控制函数
@@ -935,6 +969,13 @@ const roboticArm = reactive({
     J6AxisAngle: 0,
     roboticArmColor: '#fe9154',
 });
+const textPrompt = reactive({
+    fontSize: 10,
+    fontColor: '#000000',
+    xAngle: 0,
+    yAngle: 0,
+    zAngle: 0,
+});
 const visible = reactive({
     globalSetting: true,
     view: false,
@@ -948,6 +989,7 @@ const visible = reactive({
     rollerConveyor: false,
     curvedRollerConveyor: false,
     roboticArm: false,
+    textPrompt: false,
 });
 const predefineColors = ref([
     '#ffffff',
@@ -961,10 +1003,6 @@ const popOver = reactive({
     outStorageDialogVisible: false,
     virtualRef: null,// 新增，用于存储虚拟引用
     lastClickEvent: null,// 可选：存储上次点击的event,用于在popover外点击时关闭
-    aisleNo: null,
-    layer: null,
-    column: null,
-    row: null,
 });
 
 // 悬浮框相关数据
@@ -1002,6 +1040,11 @@ const pointPickerDebug = reactive({
 });
 // 设备序列化配置表
 const EQUIPMENT_SERIALIZERS = {
+    textPrompt: {
+        paramKeys: [
+            'text', 'fontSize', 'fontColor', 'xAngle', 'yAngle', 'zAngle',
+        ]
+    },
     guardrail: {
         paramKeys: [
             'lowerColumnHeight', 'upperColumnHeight', 'guardrailWidth', 'guardrailAngle', 'guardrailColor',
@@ -1022,7 +1065,7 @@ const EQUIPMENT_SERIALIZERS = {
         paramKeys: [
             'conveyorLength', 'conveyorWidth', 'conveyorHeight',
             'drumRadius', 'drumSpeed', 'conveyorAngle', 'isShowBrackets',
-            'liftTransferFlag', 'liftTransferNum', 'liftTransferSequence',
+            'liftTransferFlag', 'liftTransferFlagUUid', 'liftTransferNum', 'liftTransferSequence',
             'guardrailColor'
         ],
         // 特殊处理：附加隐藏护栏范围
@@ -1280,7 +1323,7 @@ function selectEquipment(group) {
             const outlineMaterial = new THREE.MeshBasicMaterial({
                 color: 0x00ffff,
                 transparent: true,
-                opacity: 0.5,
+                opacity: 0.3,
                 side: THREE.DoubleSide
             });
 
@@ -1298,15 +1341,28 @@ function selectEquipment(group) {
     Object.keys(visible).forEach(key => {
         visible[key] = false;
     });
+    visible.globalSetting = true; // 未知设备显示全局设置
+
 
     // 显示对应面板并同步设备属性值
     switch (equipmentType) {
+        case 'textPrompt':
+            // 同步文本提示的属性值
+            if (currentEquipment instanceof TextPrompt) {
+                textPrompt.fontSize = currentEquipment.options.fontSize / 50;
+                textPrompt.xAngle = currentEquipment.xAngle;
+                textPrompt.yAngle = currentEquipment.yAngle;
+                textPrompt.zAngle = currentEquipment.zAngle;
+            }
+            visible.textPrompt = true;
+            break;
         case 'carton':
             // 同步纸箱的属性值
             if (currentEquipment instanceof Carton) {
                 carton.length = currentEquipment.cartonLength;
                 carton.width = currentEquipment.cartonWidth;
                 carton.height = currentEquipment.cartonHeight;
+                carton.angle = currentEquipment.cartonAngle;
             }
             visible.carton = true;
             break;
@@ -1592,6 +1648,48 @@ function openEquipmentDetailDialogForm() {
 const addEquipmentToScene = (type, position) => {
     let equipment;
     switch (type) {
+        case 'textPrompt':
+            // 弹出输入框让用户输入文本
+            ElMessageBox.prompt('请输入文本提示内容', '添加文本提示', {
+                confirmButtonText: '确定',
+                cancelButtonText: '取消',
+                inputPlaceholder: '请输入文本内容',
+            }).then(({ value }) => {
+                // 创建文本提示实例
+                let textEquipment = new TextPrompt(value, scene);
+                
+                // 移除自动添加到场景的代码，由这里统一处理
+                if (textEquipment.group.parent) {
+                    textEquipment.group.parent.remove(textEquipment.group);
+                }
+                
+                textEquipment.group.position.copy(position);
+
+                // 添加到场景
+                scene.add(textEquipment.group);
+
+                // 将设备实例绑定到group上
+                textEquipment.group.__equipmentInstance = textEquipment;
+
+                // 更新可拖拽对象列表
+                draggableObjects.push(textEquipment.group);
+
+                // 重新初始化 DragControls
+                if (dragControls) {
+                    dragControls.dispose(); // 销毁旧的 DragControls
+                }
+                dragControls = new DragControls(draggableObjects, camera, renderer.domElement);
+                dragControls.transformGroup = true;
+
+                dragControls.enabled = !view.lock;
+                
+                // 保存当前设备实例，用于后续键盘控制
+                currentEquipment = textEquipment;
+            }).catch(() => {
+                // 取消添加文本提示
+                ElMessage.info('已取消添加文本提示');
+            });
+            break;
         case 'guardrail':
             equipment = new Guardrail(scene);
             break;
@@ -1648,6 +1746,7 @@ const handleNodeClick = (node) => {
     Object.keys(visible).forEach(key => {
         visible[key] = false;
     });
+    visible.globalSetting = true;
     if (node.isLeaf) {
         if (node.type === 'view') {
             visible.view = true;
@@ -1682,6 +1781,9 @@ const handleNodeClick = (node) => {
         if (node.type === 'roboticArm') {
             visible.roboticArm = true;
             syncHistoricalActionGroups(); // 同步历史动作组到本地
+        }
+        if (node.type === 'textPrompt') {
+            visible.textPrompt = true;
         }
     } else {
         visible.globalSetting = true;
@@ -1768,87 +1870,6 @@ function disablePointPickerDebug() {
     }
 }
 
-// 入库动画
-async function storageDialog() {
-    popOver.storageDialogVisible = false;
-
-    try {
-        // 将GSAP时间线转换为Promise的工具函数
-        function timelineToPromise(timeline) {
-            return new Promise((resolve) => {
-                if (timeline && typeof timeline.eventCallback === 'function') {
-                    timeline.eventCallback("onComplete", resolve);
-                } else {
-                    // 如果没有有效的时间线，立即解析
-                    resolve();
-                }
-            });
-        }
-
-        const shelf = getShelfById(popOver.aisleNo);
-        const stackerEquipmentId = shelf.bindedEquipmentId;
-
-        // 第一步：执行添加容器动画
-        const gasp1 = commandHandlers.addContainer("00001", "121332", shelf.pickUpPosition);
-        await timelineToPromise(gasp1);
-
-        // 第二步：执行拾取动画
-        const x = parseInt(shelf.pickUpPosition.x);
-        const y = parseInt(shelf.pickUpPosition.y);
-        const z = parseInt(shelf.pickUpPosition.z);
-        const gasp2 = commandHandlers.pickup(stackerEquipmentId, "00001", x, y, 2, z);
-        await timelineToPromise(gasp2);
-
-        // 第三步：执行放货动画
-        const layer = parseInt(popOver.layer);
-        const column = parseInt(popOver.column);
-        const row = parseInt(popOver.row);
-        const gasp3 = commandHandlers.releaseByPosition(stackerEquipmentId, popOver.aisleNo, layer, column, row);
-        await timelineToPromise(gasp3);
-
-    } catch (error) {
-        console.error('动画执行过程中出错:', error);
-    }
-}
-
-// 出库动画
-async function outStorageDialog() {
-    popOver.outStorageDialogVisible = false;
-
-    try {
-        // 将GSAP时间线转换为Promise的工具函数
-        function timelineToPromise(timeline) {
-            return new Promise((resolve) => {
-                if (timeline && typeof timeline.eventCallback === 'function') {
-                    timeline.eventCallback("onComplete", resolve);
-                } else {
-                    // 如果没有有效的时间线，立即解析
-                    resolve();
-                }
-            })
-        }
-
-        // 执行取货动画
-        const shelf = getShelfById(popOver.aisleNo);
-        const stackerEquipmentId = shelf.bindedEquipmentId;
-        const layer = parseInt(popOver.layer);
-        const column = parseInt(popOver.column);
-        const row = parseInt(popOver.row);
-        const gasp1 = commandHandlers.pickupByPosition(stackerEquipmentId, popOver.aisleNo, "00001", layer, column, row);
-        await timelineToPromise(gasp1);
-
-        // 第二步：执行拾取动画
-        const x = parseInt(shelf.disChargePosition.x);
-        const y = parseInt(shelf.disChargePosition.y);
-        const z = parseInt(shelf.disChargePosition.z);
-        const gasp2 = commandHandlers.release(stackerEquipmentId, x, y, 2, z);
-        await timelineToPromise(gasp2);
-
-    } catch (error) {
-        console.error('出库动画执行过程中出错:', error);
-    }
-}
-
 // 记录机械臂当前动作
 function recordAction() {
     actionRecords.counter++;
@@ -1861,7 +1882,7 @@ function recordAction() {
         J5AxisAngle: roboticArm.J5AxisAngle,
         J6AxisAngle: roboticArm.J6AxisAngle,
         equipmentId: currentEquipment?.equipmentId,
-        delay: 2, // 默认延时为0秒
+        delay: 0.5, // 默认延时为0.5秒
     };
     actionRecords.records.push(newRecord);
     updateActionNames(); // 更新名称以确保编号正确
@@ -2735,6 +2756,7 @@ function changeCartonParam() {
         currentEquipment.cartonLength = carton.length; // 更新长度
         currentEquipment.cartonWidth = carton.width; // 更新宽度
         currentEquipment.cartonHeight = carton.height; // 更新高度
+        currentEquipment.cartonAngle = carton.angle; // 更新角度
         currentEquipment.update(); // 调用 update 方法
     }
 }
@@ -2778,9 +2800,9 @@ function changeLiftingStackerParam() {
     if (currentEquipment instanceof LiftingStacker) {
         currentEquipment.railLength = liftingStacker.length; // 更新导轨长度
         currentEquipment.stackerHeight = liftingStacker.height; // 更新高度
-        currentEquipment.platformLength = liftingStacker.platformLength; // 更新载货台长度
-        currentEquipment.platformWidth = liftingStacker.platformWidth; // 更新载货台宽度
-        currentEquipment.forkExtensionLength = liftingStacker.forkExtensionLength; // 更新货叉伸缩长度
+        // currentEquipment.platformLength = liftingStacker.platformLength; // 更新载货台长度
+        // currentEquipment.platformWidth = liftingStacker.platformWidth; // 更新载货台宽度
+        // currentEquipment.forkExtensionLength = liftingStacker.forkExtensionLength; // 更新货叉伸缩长度
         currentEquipment.stackerAngle = liftingStacker.stackerAngle; // 更新堆垛机角度
         currentEquipment.update(); // 调用 update 方法
     } else {
@@ -2923,6 +2945,26 @@ function changeRoboticArmAngle() {
     }
 }
 
+// 修改文字提示参数
+function changeTextPromptParams() {
+    if (currentEquipment instanceof TextPrompt) {
+        currentEquipment.options.fontSize = textPrompt.fontSize * 50; // 更新文字提示字体大小
+        currentEquipment.xAngle = textPrompt.xAngle; // 更新文字提示X轴角度
+        currentEquipment.yAngle = textPrompt.yAngle; // 更新文字提示Y轴角度
+        currentEquipment.zAngle = textPrompt.zAngle; // 更新文字提示Z轴角度
+        currentEquipment.update(); // 调用 update 方法
+    } else {
+        console.warn('Current equipment is not a TextPrompt.');
+    }
+}
+
+// 修改旋转速度
+function changeRotateSpeed() {
+    if (renderer) {
+        renderer.setRotateSpeed(view.rotateSpeed);
+    }
+}
+
 onMounted(() => {
     // 检测src目录下的JSON文件并自动加载
     try {
@@ -3041,10 +3083,15 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.splitter-container {
-    height: 100vh;
-    /* Set height to 100% of the viewport */
-    box-shadow: var(--el-border-color-light) 0px 0px 10px;
+/* 全局样式消除滑动条 */
+:root {
+    overflow: hidden;
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
 }
 
 .demo-panel {
@@ -3052,6 +3099,46 @@ onMounted(() => {
     align-items: left;
     justify-content: left;
     height: 100%;
+}
+
+.demo-canvas {
+    flex: 1;
+    display: flex;
+    width: 100%;
+    height: calc(100vh - 45px);
+    overflow: hidden;
+    margin: 0;
+    padding: 0;
+    align-items: left;
+    justify-content: left;
+    height: 100%;
+}
+
+.canvas-container {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(to bottom, #9dd7eb, #e0f2fe);
+    position: relative;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+#c {
+    width: 100% !important;
+    height: 100% !important;
+    display: block;
+    margin: 0;
+    padding: 0;
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+.splitter-container {
+    height: 100vh;
+    /* Set height to 100% of the viewport */
+    box-shadow: var(--el-border-color-light) 0px 0px 10px;
 }
 
 .setting,

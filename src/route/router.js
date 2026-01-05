@@ -11,7 +11,8 @@ const routes = [
 
   {
     path: '/',
-    component: () => import('@/home.vue'),
+    // component: () => import('@/home.vue'),
+    component: () => import('@/components/warehouse02.vue'),
   },
 
   //  立方体
@@ -101,7 +102,7 @@ const routes = [
 ]
 
 const router = createRouter({
-  history: createWebHistory('/E10BizWeb/threejs/'),
+  history: createWebHashHistory('/E10BizWeb/threejs/'),
   routes,
   scrollBehavior(to, from, savedPosition) {
     // 路由切换时滚动到顶部

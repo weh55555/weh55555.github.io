@@ -427,7 +427,8 @@ export default class ASRSShelf extends BaseEquipment {
                     column: depth + 1, // 列号（从1开始）
                     row: 2,
                     side: 'right',     // 右侧货架
-                    status: 'empty'   // 初始状态为空
+                    status: 'empty',   // 初始状态为空
+                    containerId: null  // 初始容器编号为空
                 };
                 this.storagePositions.push(position);
             }
@@ -442,7 +443,8 @@ export default class ASRSShelf extends BaseEquipment {
                     column: depth + 1, // 列号（从1开始）
                     row: 1,
                     side: 'left',    // 左侧货架
-                    status: 'empty'   // 初始状态为空
+                    status: 'empty',   // 初始状态为空
+                    containerId: null  // 初始容器编号为空
                 };
                 this.storagePositions.push(position);
             }
@@ -474,10 +476,11 @@ export default class ASRSShelf extends BaseEquipment {
     }
 
     // 更新库位状态
-    updateStorageStatus(level, column, side, status) {
+    updateStorageStatus(level, column, side, status, containerId) {
         const position = this.getStoragePosition(level, column, side);
         if (position) {
             position.status = status;
+            position.containerId = containerId;
             return true;
         }
         return false;
@@ -562,7 +565,8 @@ export default class ASRSShelf extends BaseEquipment {
             column: position.column,
             row: position.row,
             side: position.side,
-            status: position.status
+            status: position.status,
+            containerId: position.containerId
         };
     }
 

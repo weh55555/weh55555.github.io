@@ -49,10 +49,14 @@ class Renderer extends THREE.WebGLRenderer {
     // 初始化轨道控制器
     this.controls = new OrbitControls(this.camera, this.domElement);
     this.controls.enableDamping = true;// 启用阻尼效果
-    this.controls.dampingFactor = 0.05;// 阻尼系数
+    this.controls.dampingFactor = 0.05// 阻尼系数
+    this.controls.rotateSpeed  = 0.5;// 旋转速度
     // 设置视角限制，只允许看到底面以上
     this.controls.minPolarAngle = 0; // 最小垂直角度（以弧度表示）
-    this.controls.maxPolarAngle = Math.PI / 2; // 最大垂直角度设为90度，这样相机就无法看到底面以下
+    this.controls.maxPolarAngle = 85 * Math.PI / 180; // 最大垂直角度设为90度，这样相机就无法看到底面以下
+    // 设置缩放限制
+    this.controls.minDistance = 10; // 最小缩放距离（相机到目标点的最小距离）
+    this.controls.maxDistance = 150; // 最大缩放距离（相机到目标点的最大距离）
     this.controls.update();// 必须调用一次update来初始化控制器
 
     this.shadowMap.enabled = true;// 启用阴影映射
@@ -183,6 +187,18 @@ class Renderer extends THREE.WebGLRenderer {
       this.targetYOffset = 5;
       this.targetZOffset = 10;
     }
+  }
+
+  // 设置旋转速度
+  setRotateSpeed(speed) {
+    if (this.controls) {
+      this.controls.rotateSpeed = speed;
+    }
+  }
+
+  // 获取当前旋转速度
+  getRotateSpeed() {
+    return this.controls ? this.controls.rotateSpeed : 0;
   }
 
 }

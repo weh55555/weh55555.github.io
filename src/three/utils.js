@@ -10,6 +10,8 @@ import RoboticArm from "./equipment/roboticArm";
 import { FirstPersonControls } from "three/addons/controls/FirstPersonControls.js";
 import { registerDevice } from '@/three/manger/equipmentManager';
 import { registerShelf } from '@/three/manger/shelfManager';
+import TextPrompt from "./equipment/textPrompt";
+
 
 export default class Utils {
   constructor(options = {}) {
@@ -293,7 +295,7 @@ export default class Utils {
     this.firstPersonControls.verticalMin = 0; // 最小垂直角度（向下看）
     this.firstPersonControls.verticalMax = Math.PI; // 最大垂直角度（向上看）
     // 游戏式鼠标控制，只有当鼠标移动时才会旋转视角
-    this.firstPersonControls.activeLook = true; // 启用鼠标控制
+    this.firstPersonControls.activeLook = false; // 禁用自动旋转，只有鼠标移动时才旋转
   }
   // 默认开启坐标轴辅助工具， 只有当传入的axesHelper===false时关闭
   initAxesHelper(value, size) {
@@ -643,6 +645,15 @@ export default class Utils {
           roboticArm.group.scale.set(...element.scale);
           roboticArm.group.__equipmentInstance = roboticArm;
           loadedDevice = roboticArm;
+          break;
+        case "textPrompt":
+          const textPrompt = new TextPrompt(element.parameters.text, scene, businessConfig);
+          textPrompt.updateParameters(element.parameters);
+          textPrompt.group.position.set(...element.position);
+          textPrompt.group.rotation.set(...element.rotation);
+          textPrompt.group.scale.set(...element.scale);
+          textPrompt.group.__equipmentInstance = textPrompt;
+          loadedDevice = textPrompt;
           break;
         default:
           console.warn({

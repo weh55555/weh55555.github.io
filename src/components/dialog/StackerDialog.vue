@@ -1,6 +1,6 @@
 <template>
   <!-- 直接使用el-dialog组件，简化对话框实现 -->
-  <el-dialog title="堆垛机详情" v-model="visible" width="500px" @close="handleClose" @confirm="handleConfirm">
+  <el-dialog title="堆垛机详情" v-model="visible" width="500px" @close="handleClose" @confirm="handleConfirm" :close-on-click-modal="false">
     <el-form ref="formRef" :model="formData" :rules="rules">
       <el-form-item label="巷道编号">
         <el-select v-model="formData.aisleNo" placeholder="请选择巷道编号">
