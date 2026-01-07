@@ -1,4 +1,4 @@
-﻿<template>
+﻿﻿<template>
     <div class="splitter-container">
     <div style="position: fixed; bottom: 20px; right: 20px; z-index: 2000;">
         <el-tooltip effect="light" content="期待您宝贵的建议" placement="top">
@@ -37,7 +37,7 @@
                             <div class="globalSetting" v-show="visible.globalSetting" style="border: 1px solid #e0e0e0; padding: 15px; border-radius: 4px;">
                                 <div style="display: flex; justify-content: space-between; align-items: center;">
                                     <h2 style="margin: 0;">全局设置</h2>
-                                    <img src="/public/FLUX LOGO.png" width="50%" height="40px" >
+                                    <img src="/FLUX LOGO.png" width="50%" height="40px" >
                                 </div>
                                 <!-- <div>
                                     <span class="demonstration">开发者模式</span>
@@ -85,6 +85,10 @@
                                 <div>
                                     <el-switch v-model="view.lock" @change="lockView" />
                                 </div>
+                                <span class="demonstration">是否启用阻尼</span>
+                                <div>
+                                    <el-switch v-model="view.enableDamping" @change="changeEnableDamping" />
+                                </div>
                                 <span class="demonstration">视角转动速度</span>
                                 <div>
                                     <el-slider v-model="view.rotateSpeed" :min="0" :max="1" :step="0.1" show-input
@@ -92,7 +96,7 @@
                                 </div>
                                 <span class="demonstration">微调步长</span>
                                 <div>
-                                    <el-slider v-model="view.step" :min="0" :max="10" :step="0.5" show-input
+                                    <el-slider v-model="view.step" :min="0.1" :max="10" :step="0.5" show-input
                                         size="small" />
                                 </div>
                             </div>
@@ -844,6 +848,7 @@ const dialogVisible = ref(false);
 const dialogEquipmentType = ref('');
 const view = reactive({
     lock: true,
+    enableDamping: false,
     viewModel: null,
     step: 0.5,
     rotateSpeed : 0.5,
@@ -2061,6 +2066,34 @@ function setInitialPose() {
         })
 }
 
+// 计算两个角度之间的差值（考虑最短路径）
+function calculateAngleDiff(currentAngle, targetAngle) {
+    let diff = targetAngle - currentAngle;
+    // 确保差值在 -180 到 180 之间（最短路径）
+    while (diff > 180) diff -= 360;
+    while (diff < -180) diff += 360;
+    return Math.abs(diff);
+}
+
+// 计算动作序列中每个动作的动画时长
+function calculateActionDuration(record, currentAngles) {
+    const joints = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6'];
+    let maxAngleDiff = 0;
+    
+    for (const joint of joints) {
+        const currentAngle = currentAngles[`${joint}AxisAngle`] || 0;
+        const targetAngle = record[`${joint}AxisAngle`] || 0;
+        const angleDiff = calculateAngleDiff(currentAngle, targetAngle);
+        if (angleDiff > maxAngleDiff) {
+            maxAngleDiff = angleDiff;
+        }
+    }
+    
+    // 基础时长 0.5秒 + 每度 0.02秒，最长不超过 5 秒
+    const duration = Math.min(0.5 + maxAngleDiff * 0.02, 5);
+    return duration;
+}
+
 // 播放记录中的动作
 function playRecordedActions() {
     if (actionRecords.records.length === 0) {
@@ -2071,11 +2104,13 @@ function playRecordedActions() {
         return;
     }
     // 过滤出当前机械臂的动作记录
-    let delay = 0;
     const currentArmRecords = actionRecords.records.filter(record => record.equipmentId === currentEquipment?.equipmentId);
     const actionSequence = [];
+    const currentAngles = currentEquipment?._axisAngles || { J1AxisAngle: 0, J2AxisAngle: 0, J3AxisAngle: 0, J4AxisAngle: 0, J5AxisAngle: 0, J6AxisAngle: 0 };
     
     for (const record of currentArmRecords) {
+        const duration = calculateActionDuration(record, currentAngles);
+
         actionSequence.push({
             type: 'pose', pose: { 
                 J1AxisAngle: record.J1AxisAngle, 
@@ -2084,10 +2119,16 @@ function playRecordedActions() {
                 J4AxisAngle: record.J4AxisAngle, 
                 J5AxisAngle: record.J5AxisAngle, 
                 J6AxisAngle: record.J6AxisAngle 
-            }, duration: 2, delay: delay
+            }, duration: duration, delay: record.delay || 0
         });
-        // 使用动作记录中设置的delay值，并加上2秒的动作执行时间
-        delay += (record.delay || 0);
+        
+        // 更新当前角度，为下一个动作计算做准备
+        currentAngles.J1AxisAngle = record.J1AxisAngle;
+        currentAngles.J2AxisAngle = record.J2AxisAngle;
+        currentAngles.J3AxisAngle = record.J3AxisAngle;
+        currentAngles.J4AxisAngle = record.J4AxisAngle;
+        currentAngles.J5AxisAngle = record.J5AxisAngle;
+        currentAngles.J6AxisAngle = record.J6AxisAngle;
     }
     
     // 循环结束后一次性执行所有动作

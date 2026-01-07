@@ -146,11 +146,6 @@ const OutBoundlocation = ref({
 })
 const localCargoGoods = {}
 
-// 入库任务队列，用于控制同一时间只有一个入库任务在执行
-const storageTaskQueue = []
-let isStorageExecuting = false
-let routeMarker = null;
-
 // 堆垛机任务队列，按堆垛机ID分组，每个堆垛机独立队列
 // Key: stackerEquipmentId, Value: Array of tasks
 const stackerTaskQueues = {}
@@ -448,6 +443,13 @@ async function executePostStackerOutTasks(task) {
     }
     // 使用localDestination对应的num值
     const currentNum = numByDestination[localDestination] || 1;
+    
+    // 检查currentNum是否大于4
+    if (currentNum > 4) {
+        ElMessage.error(`当前目标位置 ${localDestination} 的任务数量已达上限（4个），无法继续执行！`);
+        return;
+    }
+    
     const actionId = localDestination + "Pickup" + currentNum.toString().padStart(2, '0') || '';
     // 递增对应localDestination的num值
     numByDestination[localDestination] = currentNum + 1;
@@ -574,7 +576,25 @@ async function outStorageDialog() {
         const localRow = OutBoundlocation.value.row;
         const localDestination = OutBoundlocation.value.destination;
 
+        // 检验必要参数是否为空
+        if (!localContainerId) {
+            ElMessage.error('请选择要出库的容器编号！');
+            return;
+        }
+        if (!localAisleNo) {
+            ElMessage.error('请选择巷道编号！');
+            return;
+        }
+        if (!localDestination) {
+            ElMessage.error('请选择目的地！');
+            return;
+        }
+
         const shelf = getShelfById(localAisleNo)
+        if (!shelf) {
+            ElMessage.error('未找到对应的巷道信息！');
+            return;
+        }
         const stackerEquipmentId = shelf.bindedEquipmentId
 
         // 创建堆垛机出库任务
@@ -601,11 +621,6 @@ async function outStorageDialog() {
         console.error('出库动画执行过程中出错:', error)
         emit('animation-error', 'outStorage', error)
     }
-}
-
-// 码垛动画方法
-async function cargoGoodsDialog() {
-
 }
 
 // 计算真正的路径
@@ -765,8 +780,9 @@ const handleConfirm = async (type) => {
         await storageDialog()
     } else if (type === 'outStorage') {
         await outStorageDialog()
-    } else if (type === 'cargoGoods') {
-        await cargoGoodsDialog()
+        // 在动画执行完成后再重置值
+        OutBoundlocation.value.aisleNo = null;
+        OutBoundlocation.value.containerId = null;
     }
 }
 
@@ -779,8 +795,8 @@ const handleCancel = (type) => {
         localVisibleStorage.value = false
     } else if (type === 'outStorage') {
         localVisibleOutStorage.value = false
-    } else if (type === 'cargoGoods') {
-        localVisibleCargoGoods.value = false
+        OutBoundlocation.value.aisleNo = null;
+        OutBoundlocation.value.containerId = null;
     }
 }
 

@@ -1351,12 +1351,23 @@ export default class RoboticArm extends BaseEquipment {
     // 使用 GSAP 时间线创建复杂动作序列
     gsapComplexAction(actionSequence, baseDuration = 1) {
         const tl = gsap.timeline();
+        console.log(actionSequence)
         
         actionSequence.forEach((action, index) => {
             const duration = action.duration || baseDuration;
             const delay = action.delay || 0;
-            const position = delay > 0 ? `+=${delay}` : "";
             
+            // 第一个动作直接从时间线开始处执行，后面的动作默认在前一个动作结束后执行
+            // 如果有delay，就在前一个动作结束后延迟delay秒开始
+            let position = "";
+            if (index === 0) {
+                // 第一个动作，如果有delay就从delay秒开始
+                position = delay > 0 ? `${delay}` : "";
+            } else {
+                // 后续动作，在前一个动作结束后延迟delay秒开始
+                position = delay > 0 ? `+=${delay}` : "";
+            }
+                        
             if (action.type === 'J1AxisAngle') {
                 tl.add(this.gsapRotateJ1Axis(action.angle, duration, action.ease), position);
             } else if (action.type === 'J2AxisAngle') {
@@ -1377,7 +1388,7 @@ export default class RoboticArm extends BaseEquipment {
                     this.createGhostBox(action.box);
                 }, position);
                 
-                // 第二步：执行吸附动作
+                // 第二步：执行吸附动作（在同一时间点执行）
                 tl.add(() => {
                     this.attachBox(action.box);
                 }, position);

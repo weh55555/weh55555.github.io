@@ -549,131 +549,162 @@ export default class Utils {
     }
   }
   // 加载json数据中的设备
-  async loadShelfFromJSON(physics, scene, jsonConfig, draggableObjects = null) {
+  async loadShelfFromJSON(physics, scene, jsonConfig, draggableObjects = null, onProgress = null) {
     const loadedObjects = [];// 用于存储成功加载的对象，方便调试或后续处理
+    const totalItems = jsonConfig.length;
+    const BATCH_SIZE = 5;// 每批并行处理的数量
 
-    for (const element of jsonConfig) {
-      let loadedDevice = null;
+    // 分批并行加载设备
+    for (let i = 0; i < jsonConfig.length; i += BATCH_SIZE) {
+      const batch = jsonConfig.slice(i, i + BATCH_SIZE);
+      
+      // 并行处理当前批次
+      const batchResults = await Promise.all(
+        batch.map(async (element, batchIndex) => {
+          const globalIndex = i + batchIndex;
+          
+          // 提取业务属性
+          const businessConfig = {
+            equipmentId: element.equipmentId || null,
+            equipmentName: element.equipmentName || null,
+            equipmentType: element.equipmentType || null // 优先用JSON里的，没有则子类默认
+          };
 
-      // 提取业务属性
-      const businessConfig = {
-        equipmentId: element.equipmentId || null,
-        equipmentName: element.equipmentName || null,
-        equipmentType: element.equipmentType || null // 优先用JSON里的，没有则子类默认
-      };
+          let loadedDevice = null;
 
-      switch (element.type) {
-        case "guardrail":
-          const guardrail = new Guardrail(scene, businessConfig);
-          guardrail.updateParameters(element.parameters);
-          guardrail.group.position.set(...element.position);
-          guardrail.group.rotation.set(...element.rotation);
-          guardrail.group.scale.set(...element.scale);
-          guardrail.group.__equipmentInstance = guardrail;
-          loadedDevice = guardrail;
-          break;
-        case "pallet":
-          const pallet = new Pallet(scene, businessConfig);
-          pallet.updateParameters(element.parameters);
-          pallet.group.position.set(...element.position);
-          pallet.group.rotation.set(...element.rotation);
-          pallet.group.scale.set(...element.scale);
-          pallet.group.__equipmentInstance = pallet;
-          loadedDevice = pallet;
-          break;
-        case "singleDeepShelf":
-          const singleDeepShelf = new SingleDeepShelf(scene, businessConfig);
-          singleDeepShelf.updateParameters(element.parameters);
-          singleDeepShelf.aisleNo = element.aisleNo;
-          singleDeepShelf.disChargePosition = element.disChargePosition;
-          singleDeepShelf.pickUpPosition = element.pickUpPosition;
-          singleDeepShelf.bindedEquipmentId = element.bindedEquipmentId;
-          singleDeepShelf.group.position.set(...element.position);
-          singleDeepShelf.group.rotation.set(...element.rotation);
-          singleDeepShelf.group.scale.set(...element.scale);
-          singleDeepShelf.group.__equipmentInstance = singleDeepShelf;
-          // 在设置完位置、旋转和缩放后，重新计算世界坐标
-          singleDeepShelf.calculateWorldPositions();
-          loadedDevice = singleDeepShelf;
-          break;
-        case "rollerConveyor":
-          const rollerConveyor = new RollerConveyor(scene, businessConfig);
-          rollerConveyor.updateParameters(element.parameters);
-          rollerConveyor.group.position.set(...element.position);
-          rollerConveyor.group.rotation.set(...element.rotation);
-          rollerConveyor.group.scale.set(...element.scale);
-          rollerConveyor.group.__equipmentInstance = rollerConveyor;
-          rollerConveyor.setPhysics(physics);
-          rollerConveyor.initPhysics();
-          loadedDevice = rollerConveyor;
+          switch (element.type) {
+            case "guardrail":
+              const guardrail = new Guardrail(scene, businessConfig);
+              guardrail.updateParameters(element.parameters);
+              guardrail.group.position.set(...element.position);
+              guardrail.group.rotation.set(...element.rotation);
+              guardrail.group.scale.set(...element.scale);
+              guardrail.group.__equipmentInstance = guardrail;
+              loadedDevice = guardrail;
+              break;
+            case "pallet":
+              const pallet = new Pallet(scene, businessConfig);
+              pallet.updateParameters(element.parameters);
+              pallet.group.position.set(...element.position);
+              pallet.group.rotation.set(...element.rotation);
+              pallet.group.scale.set(...element.scale);
+              pallet.group.__equipmentInstance = pallet;
+              loadedDevice = pallet;
+              break;
+            case "singleDeepShelf":
+              const singleDeepShelf = new SingleDeepShelf(scene, businessConfig);
+              singleDeepShelf.updateParameters(element.parameters);
+              singleDeepShelf.aisleNo = element.aisleNo;
+              singleDeepShelf.disChargePosition = element.disChargePosition;
+              singleDeepShelf.pickUpPosition = element.pickUpPosition;
+              singleDeepShelf.bindedEquipmentId = element.bindedEquipmentId;
+              singleDeepShelf.group.position.set(...element.position);
+              singleDeepShelf.group.rotation.set(...element.rotation);
+              singleDeepShelf.group.scale.set(...element.scale);
+              singleDeepShelf.group.__equipmentInstance = singleDeepShelf;
+              // 在设置完位置、旋转和缩放后，重新计算世界坐标
+              singleDeepShelf.calculateWorldPositions();
+              loadedDevice = singleDeepShelf;
+              break;
+            case "rollerConveyor":
+              const rollerConveyor = new RollerConveyor(scene, businessConfig);
+              rollerConveyor.updateParameters(element.parameters);
+              rollerConveyor.group.position.set(...element.position);
+              rollerConveyor.group.rotation.set(...element.rotation);
+              rollerConveyor.group.scale.set(...element.scale);
+              rollerConveyor.group.__equipmentInstance = rollerConveyor;
+              rollerConveyor.setPhysics(physics);
+              rollerConveyor.initPhysics();
+              loadedDevice = rollerConveyor;
 
-          if (element.hiddenGuardrailRanges && element.hiddenGuardrailRanges.length > 0) {
-            setTimeout(() => { // 确保几何体已构建完成
-              element.hiddenGuardrailRanges.forEach(range => {
-                rollerConveyor._removeGuardrailSection(range.zStart, range.zEnd, range.side);
-              });
-            }, 0);
+              if (element.hiddenGuardrailRanges && element.hiddenGuardrailRanges.length > 0) {
+                queueMicrotask(() => { // 确保几何体已构建完成
+                  element.hiddenGuardrailRanges.forEach(range => {
+                    rollerConveyor._removeGuardrailSection(range.zStart, range.zEnd, range.side);
+                  });
+                });
+              }
+
+              if (element.parameters.isShowBrackets !== undefined) {
+                rollerConveyor._hideAllBrackets(element.parameters.isShowBrackets); 
+              }
+              break;
+            case "curvedRollerConveyor":
+              const curvedRollerConveyor = new CurvedRollerConveyor(scene, businessConfig);
+              curvedRollerConveyor.updateParameters(element.parameters);
+              curvedRollerConveyor.group.position.set(...element.position);
+              curvedRollerConveyor.group.rotation.set(...element.rotation);
+              curvedRollerConveyor.group.scale.set(...element.scale);
+              curvedRollerConveyor.group.__equipmentInstance = curvedRollerConveyor;
+              loadedDevice = curvedRollerConveyor;
+              break;
+            case "liftingStacker":
+              const liftingStacker = new LiftingStacker(scene, businessConfig);
+              liftingStacker.updateParameters(element.parameters);
+              liftingStacker.group.position.set(...element.position);
+              liftingStacker.group.rotation.set(...element.rotation);
+              liftingStacker.group.scale.set(...element.scale);
+              liftingStacker.group.__equipmentInstance = liftingStacker;
+              loadedDevice = liftingStacker;
+              break;
+            case "roboticArm":
+              const roboticArm = new RoboticArm(scene, businessConfig);
+              roboticArm.updateParameters(element.parameters);
+              roboticArm.group.position.set(...element.position);
+              roboticArm.group.rotation.set(...element.rotation);
+              roboticArm.group.scale.set(...element.scale);
+              roboticArm.group.__equipmentInstance = roboticArm;
+              loadedDevice = roboticArm;
+              break;
+            case "textPrompt":
+              const textPrompt = new TextPrompt(element.parameters.text, scene, businessConfig);
+              textPrompt.updateParameters(element.parameters);
+              textPrompt.group.position.set(...element.position);
+              textPrompt.group.rotation.set(...element.rotation);
+              textPrompt.group.scale.set(...element.scale);
+              textPrompt.group.__equipmentInstance = textPrompt;
+              loadedDevice = textPrompt;
+              break;
+            default:
+              console.warn({
+                message: "Unknown shelf type",
+                type: element.type,
+                timestamp: new Date().toISOString(),
+                context: "SceneSerialization"
+              })
+              return null;
           }
 
-          if (element.parameters.isShowBrackets !== undefined) {
-            rollerConveyor._hideAllBrackets(element.parameters.isShowBrackets); 
+          if (loadedDevice && loadedDevice.group) {
+            registerDevice(loadedDevice.equipmentId, loadedDevice);
+            registerShelf(loadedDevice);
+            // 只有当draggableObjects存在且是数组时才添加到可拖拽对象池
+            if (draggableObjects && Array.isArray(draggableObjects)) {
+              draggableObjects.push(loadedDevice.group);
+            }
+            return { device: loadedDevice.group, index: globalIndex };
           }
-          break;
-        case "curvedRollerConveyor":
-          const curvedRollerConveyor = new CurvedRollerConveyor(scene, businessConfig);
-          curvedRollerConveyor.updateParameters(element.parameters);
-          curvedRollerConveyor.group.position.set(...element.position);
-          curvedRollerConveyor.group.rotation.set(...element.rotation);
-          curvedRollerConveyor.group.scale.set(...element.scale);
-          curvedRollerConveyor.group.__equipmentInstance = curvedRollerConveyor;
-          loadedDevice = curvedRollerConveyor;
-          break;
-        case "liftingStacker":
-          const liftingStacker = new LiftingStacker(scene, businessConfig);
-          liftingStacker.updateParameters(element.parameters);
-          liftingStacker.group.position.set(...element.position);
-          liftingStacker.group.rotation.set(...element.rotation);
-          liftingStacker.group.scale.set(...element.scale);
-          liftingStacker.group.__equipmentInstance = liftingStacker;
-          loadedDevice = liftingStacker;
-          break;
-        case "roboticArm":
-          const roboticArm = new RoboticArm(scene, businessConfig);
-          roboticArm.updateParameters(element.parameters);
-          roboticArm.group.position.set(...element.position);
-          roboticArm.group.rotation.set(...element.rotation);
-          roboticArm.group.scale.set(...element.scale);
-          roboticArm.group.__equipmentInstance = roboticArm;
-          loadedDevice = roboticArm;
-          break;
-        case "textPrompt":
-          const textPrompt = new TextPrompt(element.parameters.text, scene, businessConfig);
-          textPrompt.updateParameters(element.parameters);
-          textPrompt.group.position.set(...element.position);
-          textPrompt.group.rotation.set(...element.rotation);
-          textPrompt.group.scale.set(...element.scale);
-          textPrompt.group.__equipmentInstance = textPrompt;
-          loadedDevice = textPrompt;
-          break;
-        default:
-          console.warn({
-            message: "Unknown shelf type",
-            type: element.type,
-            timestamp: new Date().toISOString(),
-            context: "SceneSerialization"
-          })
-          continue;
-      }
-      if (loadedDevice && loadedDevice.group) {
-        registerDevice(loadedDevice.equipmentId, loadedDevice);
-        registerShelf(loadedDevice);
-        // 只有当draggableObjects存在且是数组时才添加到可拖拽对象池
-        if (draggableObjects && Array.isArray(draggableObjects)) {
-          draggableObjects.push(loadedDevice.group);
+          return null;
+        })
+      );
+
+      // 处理批次结果
+      batchResults.forEach(result => {
+        if (result) {
+          loadedObjects.push(result.device);
         }
-        loadedObjects.push(loadedDevice.group);
+      });
+
+      // 报告进度
+      if (onProgress) {
+        const progress = Math.min(((i + batch.length) / totalItems) * 100, 100);
+        onProgress(progress);
       }
+      
+      // 释放事件循环，让UI有机会更新
+      await new Promise(resolve => setTimeout(resolve, 0));
     }
+
     return loadedObjects;
   }
 

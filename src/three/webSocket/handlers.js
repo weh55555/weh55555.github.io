@@ -380,7 +380,6 @@ export const commandHandlers = {
 
     // 水平移动容器
     moveContainerHorizontal: (containerId, points, conveyor, baseDuration = 1) => {
-        console.log(points)
         const container = getContainer(containerId);
         const allContainers = getAllContainers();
 
@@ -421,7 +420,6 @@ export const commandHandlers = {
                     minDuration,
                     Math.min(maxDuration, maxDiff * speedFactor + baseDuration)
                 );
-                console.log('最大差值',maxDiff,'动画持续时间',dynamicDuration)
 
                 let moveTimeline = gsap.timeline();
                 
@@ -614,10 +612,6 @@ export const commandHandlers = {
                 }
             }, 10); // 提高检测频率到10毫秒
         });
-
-        if (isBlocked) {
-            console.log(containerId,'碰撞检测到阻塞')
-        }
         
         // 在GSAP动画更新时进行碰撞检测
         mainTimeline.eventCallback("onUpdate", () => {
@@ -677,9 +671,52 @@ export const commandHandlers = {
         // 根据actionId查询currentArmRecords中对应的值
         const currentArmRecords = actionGroup[actionId];
         const actionSequence = [];
-        let delay = 0;
-
+        
+        // 计算两个角度之间的差值（考虑最短路径）
+        const calculateAngleDiff = (currentAngle, targetAngle) => {
+            let diff = targetAngle - currentAngle;
+            // 确保差值在 -180 到 180 之间（最短路径）
+            while (diff > 180) diff -= 360;
+            while (diff < -180) diff += 360;
+            return Math.abs(diff);
+        };
+        
+        // 计算动作的动画时长
+        const calculateActionDuration = (currentAngles, targetPose) => {
+            const joints = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6'];
+            let maxAngleDiff = 0;
+            
+            for (const joint of joints) {
+                const currentAngle = currentAngles[`${joint}AxisAngle`] || 0;
+                const targetAngle = targetPose[`${joint}AxisAngle`] || 0;
+                const angleDiff = calculateAngleDiff(currentAngle, targetAngle);
+                if (angleDiff > maxAngleDiff) {
+                    maxAngleDiff = angleDiff;
+                }
+            }
+            
+            // 基础时长 0.5秒 + 每度 0.02秒，最长不超过 5 秒
+            const duration = Math.min(0.5 + maxAngleDiff * 0.02, 5);
+            return duration;
+        };
+        
+        // 获取初始角度
+        const currentAngles = equipment._axisAngles || { 
+            J1AxisAngle: 0, J2AxisAngle: 0, J3AxisAngle: 0, 
+            J4AxisAngle: 0, J5AxisAngle: 0, J6AxisAngle: 0 
+        };
+        
         for (const record of currentArmRecords) {
+            // 计算动态时长
+            const duration = calculateActionDuration(currentAngles, {
+                J1AxisAngle: record.J1AxisAngle,
+                J2AxisAngle: record.J2AxisAngle,
+                J3AxisAngle: record.J3AxisAngle,
+                J4AxisAngle: record.J4AxisAngle,
+                J5AxisAngle: record.J5AxisAngle,
+                J6AxisAngle: record.J6AxisAngle
+            });
+            
             actionSequence.push({
                 type: 'pose', pose: { 
                     J1AxisAngle: record.J1AxisAngle, 
@@ -688,10 +725,16 @@ export const commandHandlers = {
                     J4AxisAngle: record.J4AxisAngle, 
                     J5AxisAngle: record.J5AxisAngle, 
                     J6AxisAngle: record.J6AxisAngle 
-                }, duration: 2, delay: delay
+                }, duration: duration, delay: record.delay || 0
             });
-            // 使用动作记录中设置的delay值，并加上2秒的动作执行时间
-            delay += (record.delay || 0);
+            
+            // 更新当前角度，为下一个动作计算做准备
+            currentAngles.J1AxisAngle = record.J1AxisAngle;
+            currentAngles.J2AxisAngle = record.J2AxisAngle;
+            currentAngles.J3AxisAngle = record.J3AxisAngle;
+            currentAngles.J4AxisAngle = record.J4AxisAngle;
+            currentAngles.J5AxisAngle = record.J5AxisAngle;
+            currentAngles.J6AxisAngle = record.J6AxisAngle;
         }
         
         // 在第二个位置后插入attach动作

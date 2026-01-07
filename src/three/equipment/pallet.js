@@ -18,8 +18,9 @@ export default class Pallet {
 
         // 材质配置选项
         this.materialType = options.materialType || 'wood'; // wood-木托盘  plastic-塑料托盘
-        this.woodTextureUrl = options.woodTextureUrl || './wood_texture1.jpg';
-        this.plasticTextureUrl = options.plasticTextureUrl || './plastic_texture.jpg';
+        // 考虑Vite配置中的base路径，使用import.meta.env.BASE_URL获取正确的基础路径
+        this.woodTextureUrl = options.woodTextureUrl || import.meta.env.BASE_URL + 'wood_texture.jpg';
+        this.plasticTextureUrl = options.plasticTextureUrl || import.meta.env.BASE_URL + 'plastic_texture.jpg';
         this.plasticColor = options.plasticColor || 0x809fff; // 默认蓝色塑料
 
         // 尺寸参数

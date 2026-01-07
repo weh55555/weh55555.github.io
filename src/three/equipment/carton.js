@@ -160,7 +160,7 @@ export default class Carton {
         this.group.getWorldPosition(worldPosition);
         
         // y轴加上cartonHeight的一半
-        worldPosition.y += this.cartonHeight / 2;
+        // worldPosition.y += this.cartonHeight / 2;
 
         return worldPosition;
     }

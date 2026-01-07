@@ -48,7 +48,7 @@ class Renderer extends THREE.WebGLRenderer {
 
     // 初始化轨道控制器
     this.controls = new OrbitControls(this.camera, this.domElement);
-    this.controls.enableDamping = true;// 启用阻尼效果
+    this.controls.enableDamping = false;// 启用阻尼效果
     this.controls.dampingFactor = 0.05// 阻尼系数
     this.controls.rotateSpeed  = 0.5;// 旋转速度
     // 设置视角限制，只允许看到底面以上
@@ -199,6 +199,18 @@ class Renderer extends THREE.WebGLRenderer {
   // 获取当前旋转速度
   getRotateSpeed() {
     return this.controls ? this.controls.rotateSpeed : 0;
+  }
+
+  // 设置阻尼效果
+  setEnableDamping(enabled) {
+    if (this.controls) {
+      this.controls.enableDamping = enabled;
+    }
+  }
+
+  // 获取当前阻尼状态
+  getEnableDamping() {
+    return this.controls ? this.controls.enableDamping : false;
   }
 
 }
