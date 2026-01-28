@@ -1,21 +1,47 @@
 <template>
   <!-- 直接使用el-dialog组件，简化对话框实现 -->
   <el-dialog title="堆垛机详情" v-model="visible" width="500px" @close="handleClose" @confirm="handleConfirm" :close-on-click-modal="false">
-    <el-form ref="formRef" :model="formData" :rules="rules">
-      <el-form-item label="巷道编号">
-        <el-select v-model="formData.aisleNo" placeholder="请选择巷道编号">
-          <el-option v-for="key in shelfKeys" :key="key" :label="key" :value="key" />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="设备编号" prop="equipmentId">
-        <el-input v-model="formData.equipmentId" placeholder="请输入设备编号" />
-      </el-form-item>
-      <el-form-item label="设备名称" prop="equipmentName">
-        <el-input v-model="formData.equipmentName" placeholder="请输入设备名称" />
-      </el-form-item>
-      <el-form-item label="设备类型">
-        <el-input v-model="formData.equipmentType" disabled />
-      </el-form-item>
+    <el-form ref="formRef" :model="formData" :rules="rules" label-width="80px">
+      <el-row :gutter="20">
+        <el-col :span="12">
+          <el-form-item label="设备类型">
+            <el-input v-model="formData.equipmentType" disabled />
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="巷道编号">
+            <el-select v-model="formData.aisleNo" placeholder="请选择巷道编号">
+              <el-option v-for="key in shelfKeys" :key="key" :label="key" :value="key" />
+            </el-select>
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <el-row :gutter="20">
+        <el-col :span="12">
+          <el-form-item label="设备编号" prop="equipmentId">
+            <el-input v-model="formData.equipmentId" placeholder="请输入设备编号" />
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="设备名称" prop="equipmentName">
+            <el-input v-model="formData.equipmentName" placeholder="请输入设备名称" />
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <!-- 故障描述 -->
+      <el-row>
+        <el-col :span="24">
+          <el-form-item label="故障描述">
+            <el-input 
+              v-model="formData.faultDescriptions" 
+              placeholder="无故障" 
+              disabled 
+              type="textarea" 
+              rows="3"
+            />
+          </el-form-item>
+        </el-col>
+      </el-row>
     </el-form>
 
     <template #footer>
@@ -34,6 +60,7 @@
 import { ref, reactive, watch, defineProps, defineEmits, computed } from 'vue';
 import { ElMessage } from 'element-plus';
 import { getAllShelfKeys, getShelfById } from '@/three/manger/shelfManager';
+import { getDeviceById } from '@/three/manger/equipmentManager';
 
 // 存储货架键列表
 const shelfKeys = ref([]);
@@ -82,6 +109,7 @@ const formData = reactive({
   equipmentId: '',
   equipmentName: '',
   equipmentType: '',
+  faultDescriptions: '', // 添加故障描述字段
   stackerHeight: 10,
   railLength: 15,
   platformLength: 5,
@@ -106,6 +134,22 @@ watch(() => props.modelValue, (newValue) => {
   if (newValue) {
     // 复制传入的数据到表单
     Object.assign(formData, props.equipmentData);
+    
+    // 从设备实例中获取最新的故障描述
+    const equipmentId = formData.equipmentId;
+    if (equipmentId) {
+      const device = getDeviceById(equipmentId);
+      if (device && device.faultDescriptions) {
+        formData.faultDescriptions = device.faultDescriptions;
+      } else {
+        // 如果设备不存在或没有故障描述，清空故障描述
+        formData.faultDescriptions = '';
+      }
+    } else {
+      // 如果没有设备ID，清空故障描述
+      formData.faultDescriptions = '';
+    }
+    
     // 重置表单验证
     if (formRef.value) {
       formRef.value.resetFields();
@@ -119,6 +163,21 @@ watch(() => props.modelValue, (newValue) => {
 watch(() => props.equipmentData, (newData) => {
   if (newData && props.modelValue) {
     Object.assign(formData, newData);
+    
+    // 从设备实例中获取最新的故障描述
+    const equipmentId = newData.equipmentId;
+    if (equipmentId) {
+      const device = getDeviceById(equipmentId);
+      if (device && device.faultDescriptions) {
+        formData.faultDescriptions = device.faultDescriptions;
+      } else {
+        // 如果设备不存在或没有故障描述，清空故障描述
+        formData.faultDescriptions = '';
+      }
+    } else {
+      // 如果没有设备ID，清空故障描述
+      formData.faultDescriptions = '';
+    }
   }
 }, { deep: true });
 

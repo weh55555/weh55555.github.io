@@ -24,6 +24,10 @@ export default class Utils {
     this.currentViewMode = 'orbit'; // 默认视角模式
     // 灯光相关属性
     this.lights = {};
+    // 编辑模式控制属性
+    // 从全局获取编辑模式状态，确保所有组件实例共享同一状态
+    this.isEditMode = typeof window !== 'undefined' && window.globalEditMode !== undefined ? window.globalEditMode : false;
+    this.editModeChangeCallbacks = []; // 编辑模式变化回调函数数组
 
     if (!this.scene || !this.camera || !this.renderer) {
       console.error("scene, camera, renderer can not be null");
@@ -37,6 +41,7 @@ export default class Utils {
     this.initGroundHelper(options.groundHelper);
     this.initFirstPersonControls();
     this.initLights(options.lights);
+    this.initEventListeners();
   }
 
   // 初始化灯光
@@ -291,7 +296,7 @@ export default class Utils {
     this.firstPersonControls.movementSpeed = 10; // 移动速度
     this.firstPersonControls.lookSpeed = 0.15; // 视角旋转速度
     this.firstPersonControls.lookVertical = true; // 允许垂直视角旋转
-    this.firstPersonControls.constrainVertical = true; // 启用垂直视角限制
+    this.firstPersonControls.constrainVertical = false; // 启用垂直视角限制
     this.firstPersonControls.verticalMin = 0; // 最小垂直角度（向下看）
     this.firstPersonControls.verticalMax = Math.PI; // 最大垂直角度（向上看）
     // 游戏式鼠标控制，只有当鼠标移动时才会旋转视角
@@ -320,7 +325,7 @@ export default class Utils {
 
     this.lastAxesHelperConfig = { ...params };
 
-    this.scene.add(this.axesHelper);
+    // this.scene.add(this.axesHelper);
   }
   // 默认开启网格辅助工具， 只有当传入的gridHelper===false时关闭
   initGridHelper(value, divisions) {
@@ -457,16 +462,50 @@ export default class Utils {
       // 将新地面添加到场景
       this.scene.add(this.ground);
 
-      // 修改网格辅助线大小
+      // // 修改网格辅助线大小
+      // if (this.gridHelper) {
+      //   const divs = divisions !== null ? divisions : this.gridHelper.userData.originalDivisions;
+      //   const color1 = this.gridHelper.userData.color1 || 0x888888;
+      //   const color2 = this.gridHelper.userData.color2 || 0x444444;
+
+      //   let size = width;
+      //   if (height < width) {
+      //     size = height;
+      //   }
+
+      //   // 从场景中移除原网格辅助线
+      //   this.scene.remove(this.gridHelper);
+
+      //   // 创建新的网格辅助线
+      //   this.gridHelper = new THREE.GridHelper(size, divs, color1, color2);
+      //   this.gridHelper.material.transparent = true;
+      //   this.gridHelper.material.opacity = 0.5;
+
+      //   // 保存参数
+      //   this.gridHelper.userData.originalSize = size;
+      //   this.gridHelper.userData.originalDivisions = divs;
+      //   this.gridHelper.userData.color1 = color1;
+      //   this.gridHelper.userData.color2 = color2;
+
+      //   this.lastGridHelperConfig = {
+      //     size: size,
+      //     divisions: divs,
+      //     color1: color1,
+      //     color2: color2
+      //   };
+
+      //   // 将新网格辅助线添加到场景
+      //   this.scene.add(this.gridHelper);
+      // }
+    }
+  }
+
+  // 修改网格大小
+  changeGridSize(size, divisions = null){
       if (this.gridHelper) {
         const divs = divisions !== null ? divisions : this.gridHelper.userData.originalDivisions;
         const color1 = this.gridHelper.userData.color1 || 0x888888;
-        const color2 = this.gridHelper.userData.color2 || 0x444444;
-
-        let size = width;
-        if (height < width) {
-          size = height;
-        }
+        const color2 = this.gridHelper.userData.color2 || 0xcccccc;
 
         // 从场景中移除原网格辅助线
         this.scene.remove(this.gridHelper);
@@ -492,10 +531,9 @@ export default class Utils {
         // 将新网格辅助线添加到场景
         this.scene.add(this.gridHelper);
       }
-    }
   }
   // 修改网格细分
-  changeGridDivisons(divisions) {
+  changeGridDivisions(divisions) {
     if (this.gridHelper) {
       const size = this.gridHelper.userData.originalSize;
       const color1 = this.gridHelper.userData.originalColor1 || 0x888888;
@@ -546,6 +584,20 @@ export default class Utils {
     } else {
       const config = divisions || this.lastGridHelperConfig;
       this.initGridHelper(config);
+    }
+  }
+  // 动态开关地面辅助工具
+  toggleGroundHelper() {
+    if (this.ground) {
+      this.scene.remove(this.ground);
+      this.ground = null;
+    } else {
+      const config = {
+        width: 100,
+        height: 100,
+        color: 0xdddddd
+      };
+      this.initGroundHelper(config);
     }
   }
   // 加载json数据中的设备
@@ -878,8 +930,395 @@ export default class Utils {
   // 更新第一人称控制器（需要在动画循环中调用）
   updateFirstPersonControls(deltaTime) {
     if (this.firstPersonControls && this.firstPersonControls.enabled) {
+      // 保存当前相机的旋转，用于后续比较
+      const previousRotation = this.camera.rotation.clone();
+      
+      // 更新第一人称控制器
       this.firstPersonControls.update(deltaTime);
+      
+      // 如果是第一人称跟随模式，确保相机始终看向目标对象
+      if (this.currentViewMode === 'firstPersonFollow' && this.followingObject) {
+        // 确保对象的矩阵世界已更新
+        this.followingObject.updateMatrixWorld();
+        
+        // 获取对象的位置（使用与updateFollowCamera相同的逻辑）
+        let targetPosition;
+        
+        // 尝试获取物体的可见模型部分
+        let visibleObject = this.followingObject;
+        if (this.followingObject.group) {
+          visibleObject = this.followingObject.group;
+        } else if (this.followingObject.children && this.followingObject.children.length > 0) {
+          visibleObject = this.followingObject.children[0];
+        }
+        
+        // 计算物体的目标位置
+        if (visibleObject) {
+          // 获取物体的包围盒，确保包含所有子对象
+          const boundingBox = new THREE.Box3().setFromObject(visibleObject);
+          targetPosition = new THREE.Vector3();
+          boundingBox.getCenter(targetPosition);
+        } else {
+          // 如果没有可见对象，使用物体本身的位置
+          targetPosition = this.followingObject.position.clone();
+        }
+        
+        // 确保相机始终看向对象的几何中心
+        this.camera.up.set(0, 1, 0);
+        // 使用 THREE.Vector3 的 clone 方法确保目标位置不被修改
+        this.camera.lookAt(targetPosition.clone());
+        
+        // 强制更新相机的世界矩阵和投影矩阵，确保所有变换都被正确应用
+        this.camera.updateMatrixWorld(true);
+        this.camera.updateProjectionMatrix();
+      }
     }
+  }
+
+  // 跟随指定对象的视角
+  followObject(object, offset = { x: 10, y: 15, z: -20}, mode = 'follow') {
+    // 保存当前相机状态
+    if (!this.cameraPositionBackup) {
+      this.cameraPositionBackup = this.camera.position.clone();
+    }
+    if (!this.cameraRotationBackup) {
+      this.cameraRotationBackup = this.camera.rotation.clone();
+    }
+
+    // 禁用轨道控制器
+    if (this.renderer && this.renderer.controls) {
+      this.renderer.controls.enabled = false;
+    }
+
+    // 如果传入的是字符串，尝试获取容器对象
+    let targetObject = object;
+    if (typeof object === 'string') {
+      const containerId = object;
+      let containerObject = this.getObjectByContainerId(containerId);
+      
+      // 无论是否找到容器对象，都保存containerId，用于后续比较
+      this.followingContainerId = containerId;
+      
+      if (containerObject) {
+        targetObject = containerObject;
+      } else {
+        console.log(`容器${containerId}的3D对象尚未创建，将在动画过程中自动跟随`);
+        // 重置followingObject，等待updateFollowCamera查找
+        targetObject = null;
+      }
+    } else {
+      // 直接跟随对象
+      // 尝试获取并保存containerId，用于后续比较
+      if (object.containerId) {
+        this.followingContainerId = object.containerId;
+      } else if (object.equipmentId) {
+        this.followingContainerId = object.equipmentId;
+      } else if (object.userData && object.userData.containerId) {
+        this.followingContainerId = object.userData.containerId;
+      }
+    }
+    
+    // 根据模式设置相机行为
+    if (mode === 'firstPerson') {
+      // 第一人称跟随模式
+      this.currentViewMode = 'firstPersonFollow';
+      this.followingObject = targetObject;
+      this.followOffset = offset;
+      
+      // 启用第一人称控制器，但相机位置会跟随目标对象
+      if (this.firstPersonControls) {
+        this.firstPersonControls.enabled = true;
+        // 设置第一人称控制器的目标位置
+        this.firstPersonControls.object.position.copy(targetObject.position.clone().add(new THREE.Vector3(offset.x, offset.y, offset.z)));
+        // 确保相机始终看向目标对象
+        this.camera.lookAt(targetObject.position);
+      }
+      
+      console.log('已切换到第一人称跟随视角，跟随对象:', targetObject?.name || object);
+    } else {
+      // 普通跟随模式
+      this.currentViewMode = 'follow';
+      this.followingObject = targetObject;
+      this.followOffset = offset;
+      
+      // 禁用第一人称控制器
+      if (this.firstPersonControls) {
+        this.firstPersonControls.enabled = false;
+      }
+      
+      this.updateFollowCamera();
+      console.log('已切换到跟随视角，跟随对象:', targetObject?.name || object);
+    }
+  }
+
+  // 更新跟随相机位置
+  updateFollowCamera() {
+    if (this.currentViewMode === 'follow' || this.currentViewMode === 'firstPersonFollow') {
+      // 如果还没有跟随对象，但有followingContainerId，尝试查找容器对象
+      if (!this.followingObject && this.followingContainerId) {
+        const containerObject = this.getObjectByContainerId(this.followingContainerId);
+        if (containerObject) {
+          console.log(`找到容器${this.followingContainerId}的3D对象，开始跟随`);
+          this.followingObject = containerObject;
+          // 找到后清除followingContainerId
+          this.followingContainerId = null;
+        }
+      }
+      
+      // 如果有跟随对象，更新相机位置
+      if (this.followingObject) {
+        // 确保对象的矩阵世界已更新
+        this.followingObject.updateMatrixWorld();
+        
+        // 获取对象的位置（优先使用物体的直接位置，而不是几何中心）
+        let targetPosition;
+        
+        // 尝试获取物体的可见模型部分
+        let visibleObject = this.followingObject;
+        if (this.followingObject.group) {
+          visibleObject = this.followingObject.group;
+        } else if (this.followingObject.children && this.followingObject.children.length > 0) {
+          visibleObject = this.followingObject.children[0];
+        }
+        
+        // 计算物体的目标位置
+        if (visibleObject) {
+          // 获取物体的包围盒，确保包含所有子对象
+          const boundingBox = new THREE.Box3().setFromObject(visibleObject);
+          targetPosition = new THREE.Vector3();
+          boundingBox.getCenter(targetPosition);
+        } else {
+          // 如果没有可见对象，使用物体本身的位置
+          targetPosition = this.followingObject.position.clone();
+        }
+        
+        // 计算相机目标位置
+        const cameraTargetPosition = new THREE.Vector3();
+        
+        // 创建一个基于对象局部坐标系的偏移向量
+        const offset = new THREE.Vector3(this.followOffset.x, this.followOffset.y, this.followOffset.z);
+        
+        // 获取对象的世界旋转矩阵
+        const rotationMatrix = new THREE.Matrix4();
+        rotationMatrix.extractRotation(this.followingObject.matrixWorld);
+        
+        // 将偏移向量应用对象的旋转，得到世界坐标系下的方向偏移
+        offset.applyMatrix4(rotationMatrix);
+        
+        // 计算相机目标位置：对象中心 + 旋转后的偏移
+        cameraTargetPosition.copy(targetPosition).add(offset);
+        
+        // 保存当前相机的旋转
+        const currentRotation = this.camera.rotation.clone();
+        
+        if (this.currentViewMode === 'firstPersonFollow') {
+          // 第一人称跟随模式：更新第一人称控制器的位置
+          if (this.firstPersonControls) {
+            // 直接设置相机位置到目标位置，确保相机始终跟随物体
+            this.firstPersonControls.object.position.copy(cameraTargetPosition);
+            // 保存当前相机的旋转，避免被第一人称控制器重置
+            this.firstPersonControls.object.rotation.copy(currentRotation);
+          }
+        } else {
+          // 普通跟随模式：直接设置相机位置和旋转
+          this.camera.position.copy(cameraTargetPosition);
+          
+          // 重置相机的旋转，确保lookAt能正确工作
+          this.camera.rotation.set(0, 0, 0);
+        }
+        
+        // 确保相机始终看向对象的几何中心
+        this.camera.up.set(0, 1, 0);
+        // 使用 THREE.Vector3 的 clone 方法确保目标位置不被修改
+        this.camera.lookAt(targetPosition.clone());
+        
+        // 强制更新相机的世界矩阵和投影矩阵，确保所有变换都被正确应用
+        this.camera.updateMatrixWorld(true);
+        this.camera.updateProjectionMatrix();
+      }
+    }
+  }
+
+  // 停止跟随，恢复到轨道视角
+  stopFollowing() {
+    if (this.currentViewMode === 'follow' || this.currentViewMode === 'firstPersonFollow') {
+      // 恢复相机状态
+      if (this.cameraPositionBackup) {
+        this.camera.position.copy(this.cameraPositionBackup);
+        this.camera.rotation.copy(this.cameraRotationBackup);
+      }
+
+      // 禁用第一人称控制器
+      if (this.firstPersonControls) {
+        this.firstPersonControls.enabled = false;
+      }
+
+      // 启用轨道控制器
+      if (this.renderer && this.renderer.controls) {
+        this.renderer.controls.enabled = true;
+      }
+
+      // 清除跟随状态
+      this.currentViewMode = 'orbit';
+      this.followingObject = null;
+      this.followingContainerId = null;
+      this.followOffset = null;
+      console.log('已停止跟随，恢复到轨道视角');
+    }
+  }
+
+  // 设置containerManager实例
+  setContainerManager(containerManager) {
+    this.containerManager = containerManager;
+  }
+  
+  // 初始化事件监听
+  initEventListeners() {
+    // 监听容器吸附事件
+    if (typeof window !== 'undefined') {
+      window.addEventListener('box-attached', (event) => {
+        const { box } = event.detail;
+        if (this.currentViewMode === 'follow' && this.followingObject === box) {
+          const containerId = box.containerId || box.equipmentId || '未知';
+          console.log(`容器${containerId}被吸附，相机继续跟随`);
+          // 确保相机位置正确更新
+          this.updateFollowCamera();
+        }
+      });
+      
+      // 监听容器释放事件
+      window.addEventListener('box-released', (event) => {
+        const { box } = event.detail;
+        if (this.currentViewMode === 'follow' && this.followingObject === box) {
+          const containerId = box.containerId || box.equipmentId || '未知';
+          console.log(`容器${containerId}被释放，相机继续跟随`);
+          // 确保相机位置正确更新
+          this.updateFollowCamera();
+        }
+      });
+    }
+  }
+
+  // 根据容器ID获取场景中的对象
+  getObjectByContainerId(containerId) {
+    // 1. 首先尝试从全局getContainer函数获取（通过window对象或全局变量）
+    try {
+      // 检查是否有全局的getContainer函数
+      if (typeof window !== 'undefined' && window.getContainer) {
+        const container = window.getContainer(containerId);
+        if (container) {
+          console.log(`从全局getContainer中找到容器${containerId}的3D对象`);
+          return container.group || container;
+        }
+      }
+    } catch (error) {
+      console.error('从全局getContainer获取容器失败:', error);
+    }
+    
+    // 2. 尝试遍历场景查找
+    const findContainer = (object) => {
+      // 检查对象本身
+      if (object.containerId === containerId) {
+        return object.group || object;
+      }
+      if (object.equipmentId === containerId) {
+        return object.group || object;
+      }
+      if (object.userData && object.userData.containerId === containerId) {
+        return object;
+      }
+      
+      // 检查子对象
+      for (const child of object.children) {
+        const result = findContainer(child);
+        if (result) {
+          return result;
+        }
+      }
+      
+      return null;
+    };
+    
+    const containerObject = findContainer(this.scene);
+    if (containerObject) {
+      console.log(`从场景中找到容器${containerId}的3D对象`);
+      return containerObject;
+    }
+    
+    console.log(`未找到容器${containerId}的3D对象，将在后续更新中继续查找`);
+    return null;
+  }
+
+  // ==================== 编辑模式控制方法 ====================
+  
+  /**
+   * 获取编辑模式状态
+   * @returns {boolean} 编辑模式状态，true为开启，false为关闭
+   */
+  getEditMode() {
+    return this.isEditMode;
+  }
+
+  /**
+   * 设置编辑模式状态
+   * @param {boolean} enabled - 是否开启编辑模式
+   */
+  setEditMode(enabled) {
+    if (this.isEditMode === enabled) {
+      return;
+    }
+    
+    this.isEditMode = enabled;
+    // 更新全局编辑模式状态，确保所有组件实例共享
+    if (typeof window !== 'undefined') {
+      window.globalEditMode = enabled;
+    }
+    this._notifyEditModeChange();
+  }
+
+  /**
+   * 切换编辑模式状态（开启 ↔ 关闭）
+   */
+  toggleEditMode() {
+    this.setEditMode(!this.isEditMode);
+  }
+
+  /**
+   * 注册编辑模式变化回调函数
+   * @param {Function} callback - 编辑模式变化时触发的回调函数，接收当前编辑模式状态作为参数
+   * @returns {number} 回调函数的索引，用于取消注册
+   */
+  onEditModeChange(callback) {
+    if (typeof callback === 'function') {
+      this.editModeChangeCallbacks.push(callback);
+      return this.editModeChangeCallbacks.length - 1;
+    }
+    console.error('回调函数必须是一个函数');
+    return -1;
+  }
+
+  /**
+   * 取消注册编辑模式变化回调函数
+   * @param {number} index - 回调函数的索引
+   */
+  offEditModeChange(index) {
+    if (index >= 0 && index < this.editModeChangeCallbacks.length) {
+      this.editModeChangeCallbacks.splice(index, 1);
+    }
+  }
+
+  /**
+   * 通知所有注册的回调函数编辑模式已变化
+   * @private
+   */
+  _notifyEditModeChange() {
+    this.editModeChangeCallbacks.forEach(callback => {
+      try {
+        callback(this.isEditMode);
+      } catch (error) {
+        console.error('编辑模式变化回调函数执行出错:', error);
+      }
+    });
   }
 
 }

@@ -18,63 +18,77 @@ const routes = [
   //  立方体
   {
     path: '/cube',
-    component: () => import('@/components/cube.vue'),
+    component: () => import('@/components/modelTest/cube.vue'),
     name: "cube"
   },
 
   // 护栏
   {
     path: '/guardrail',
-    component: () => import('@/components/guardrail.vue'),
+    component: () => import('@/components/modelTest/guardrail.vue'),
     name: "guardrail"
   },
 
   // 周转箱
   {
     path: '/turnoverBox',
-    component: () => import('@/components/turnoverBox.vue'),
+    component: () => import('@/components/modelTest/turnoverBox.vue'),
     name: "turnoverBox"
   },
 
   // 堆垛机
   {
     path: '/stackerMachine',
-    component: () => import('@/components/stackerMachine.vue'),
+    component: () => import('@/components/modelTest/stackerMachine.vue'),
     name: "stackerMachine"
   },
 
   // 提升式堆垛机
   {
     path: '/liftingStacker',
-    component: () => import('@/components/liftingStacker.vue'),
+    component: () => import('@/components/modelTest/liftingStacker.vue'),
     name: "liftingStacker"
   },
 
   // 立库货架
   {
     path: '/shelves',
-    component: () => import('@/components/shelves.vue'),
+    component: () => import('@/components/modelTest/shelves.vue'),
     name: 'shelves'
   },
 
+  // 托盘式货架
+  {
+    path: '/palletShelf',
+    component: () => import('@/components/modelTest/palletShelf.vue'),
+    name: 'palletShelf'
+  },
+
+  // 隔板式货架
+  {
+    path: '/partitionShelf',
+    component: () => import('@/components/modelTest/parititionShelf.vue'),
+    name: 'partitionShelf'
+  },
+  
   // 滚筒输送线
   {
     path: '/rollerConveyor',
-    component: () => import('@/components/rollerConveyor.vue'), 
+    component: () => import('@/components/modelTest/rollerConveyor.vue'), 
     name: 'rollerConveyor'
   },
 
   // 拐弯滚筒输送线
   {
     path: '/curvedRollerConveyor',
-    component: () => import('@/components/curvedRollerConveyor.vue'),
+    component: () => import('@/components/modelTest/curvedRollerConveyor.vue'),
     name: 'curvedRollerConveyor'
   },
 
   // 机械臂
   {
     path: '/roboticArm',
-    component: () => import('@/components/roboticArm.vue'),
+    component: () => import('@/components/modelTest/roboticArm.vue'),
     name: 'roboticArm'
   },
 
@@ -87,7 +101,7 @@ const routes = [
 
   // 设备监控
   {
-    path: '/equipmentMonitor',
+    path: '/equipmentMonitor',  
     component: () => import('@/components/equipmentMonitor.vue'),
     name: 'equipmentMonitor'
   },
@@ -95,8 +109,14 @@ const routes = [
   // 物理引擎示例
   {
     path: '/physics-example',
-    component: () => import('@/components/PhysicsExample.vue'),
+    component: () => import('@/components/modelTest/PhysicsExample.vue'),
     name: 'physicsExample'
+  },
+  // 主界面
+  {
+    path: '/main',
+    component: () => import('@/components/main.vue'),
+    name: 'main'
   },
 
 ]

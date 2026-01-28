@@ -1351,7 +1351,6 @@ export default class RoboticArm extends BaseEquipment {
     // 使用 GSAP 时间线创建复杂动作序列
     gsapComplexAction(actionSequence, baseDuration = 1) {
         const tl = gsap.timeline();
-        console.log(actionSequence)
         
         actionSequence.forEach((action, index) => {
             const duration = action.duration || baseDuration;

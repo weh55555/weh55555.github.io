@@ -40,6 +40,11 @@ export default class Pallet {
             wood: null,
             plastic: null
         };
+        
+        // 文字相关属性 - 使用平面Mesh实现
+        this.textMesh = null;
+        this.textCanvas = null;
+        this.textContext = null;
 
         // 加载对应材质的纹理
         this._loadTextures().then(() => {
@@ -194,6 +199,9 @@ export default class Pallet {
             this.parts.panel
         );
 
+        // 创建文字效果
+        this._createTextMesh();
+
         this.group.rotation.y = Math.PI * (this.palletAngle / 180); // 设置旋转角度
 
         // 收集数据
@@ -243,7 +251,104 @@ export default class Pallet {
     // 移除全部组件
     _removeAllComponents() {
         this.group.remove(this.parts.bottomPlate, this.parts.woodenPair, this.parts.panel);
+        
+        // 移除文字平面
+        if (this.textMesh) {
+            if (this.textMesh.parent === this.group) {
+                this.group.remove(this.textMesh);
+            }
+            // 释放资源
+            this.textMesh.geometry.dispose();
+            this.textMesh.material.dispose();
+            this.textMesh = null;
+        }
+        
         this._disposeGroup(this.group);
+    }
+    
+    // 创建2D平面文字Mesh
+    _createTextMesh() {
+        // 清除之前的文字Mesh
+        if (this.textMesh) {
+            if (this.textMesh.parent === this.scene) {
+                this.scene.remove(this.textMesh);
+            } else if (this.textMesh.parent === this.group) {
+                this.group.remove(this.textMesh);
+            }
+            // 释放资源
+            this.textMesh.geometry.dispose();
+            this.textMesh.material.dispose();
+            this.textMesh = null;
+        }
+        
+        // 创建Canvas用于绘制文字
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        
+        // 设置Canvas尺寸
+        canvas.width = 512;
+        canvas.height = 256;
+        
+        // 清空Canvas，使用半透明背景
+        context.fillStyle = 'rgba(255, 255, 255, 0.3)'; // 半透明白色背景
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        
+        // 设置文字样式 - 使用用户要求的文字颜色
+        context.fillStyle = '#a91f24'; // 文字颜色
+        context.font = 'bold 100px Arial'; // 文字大小，确保可见
+        context.textAlign = 'center'; // 文字居中对齐
+        context.textBaseline = 'middle'; // 文字垂直居中
+        
+        // 绘制第一行文字 "FLUX"
+        context.fillText('FLUX', canvas.width / 2, canvas.height / 2 - 40);
+        
+        // 绘制第二行文字 "WCS"
+        context.fillText('WCS', canvas.width / 2, canvas.height / 2 + 40);
+        
+        // 创建Canvas纹理
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.needsUpdate = true;
+        
+        // 创建平面材质 - 启用深度测试，允许被其他物体阻挡
+        const material = new THREE.MeshBasicMaterial({
+            map: texture,
+            transparent: true, // 启用透明度
+            side: THREE.DoubleSide, // 双面可见
+            depthTest: true, // 启用深度测试，允许被其他物体阻挡
+            depthWrite: true // 写入深度缓冲区，影响其他物体的渲染
+        });
+        
+        // 创建平面几何体，大小与纸箱一致
+        const geometry = new THREE.PlaneGeometry(3, 1.5); // 与纸箱相同的平面尺寸
+        
+        // 创建平面Mesh
+        const textMesh = new THREE.Mesh(geometry, material);
+
+        textMesh.scale.set(2,2,2)
+        
+        // 设置文字平面在托盘组中的相对位置，位于托盘面板之上
+        // 托盘面板位置在this.palletHeight（从_createPanel方法可以看出）
+        textMesh.position.set(
+            0, // 水平居中（相对于托盘）
+            this.palletHeight + 0.5, // 位于托盘面板之上，增大距离确保可见
+            0 // 垂直居中（相对于托盘）
+        );
+        
+        // 旋转平面，使其平放在托盘顶部（默认平面是垂直的，需要绕X轴旋转90度）
+        textMesh.rotation.x = -Math.PI / 2;
+        
+        // 确保文字平面朝向正确，文字朝上
+        textMesh.rotation.y = 0;
+        textMesh.rotation.z = 0;
+        
+        // 保存Canvas和上下文引用
+        this.textCanvas = canvas;
+        this.textContext = context;
+        this.textMesh = textMesh;
+        
+        // 将文字平面添加到托盘组中，这样它会自动跟随托盘移动
+        this.group.add(textMesh);
+        
     }
 
     // 安全释放组资源
@@ -325,12 +430,15 @@ export default class Pallet {
         if (options.plasticTextureUrl) this.plasticTextureUrl = options.plasticTextureUrl;
 
         // 清除现有模型
-        // 清除现有模型
         this.scene.remove(this.group);
         this._disposeGroup(this.group); // 释放资源
         this.group.clear();
         this.parts = {};
         this.textures = { wood: null, plastic: null };
+        // 清除文字Mesh相关资源
+        this.textMesh = null;
+        this.textCanvas = null;
+        this.textContext = null;
         // 重置预存值
         this.prePalletLength = this.palletLength;
         this.prePalletWidth = this.palletWidth;

@@ -2,6 +2,7 @@
 import { BaseEquipment } from '../equipment/baseEquipment'
 import * as THREE from "three";
 import gsap from 'gsap';
+import { registerGhostBox, unregisterGhostBox } from '../manger/containerManager';
 
 export default class rollerConveyor extends BaseEquipment {
     constructor(scene, config = {}) {
@@ -61,6 +62,9 @@ export default class rollerConveyor extends BaseEquipment {
         // 坐标触发参数
         this.triggerPoint = config.triggerPoint || null; // 触发点坐标（世界坐标）
         this.triggerThreshold = config.triggerThreshold || 0.5; // 触发阈值（距离）
+        
+        // 幽灵箱子相关
+        this._ghostBox = null; // 用于阻挡检测的幽灵箱子
         this.triggeredBoxes = new Set(); // 已触发的料箱集合，避免重复触发
 
         // 预定义共享材质
@@ -852,11 +856,125 @@ export default class rollerConveyor extends BaseEquipment {
         }
     }
 
+    // 创建幽灵箱子用于碰撞检测阻挡
+    createGhostBox(originalBox) {
+        if (this._ghostBox) {
+            this.removeGhostBox();
+        }
+
+        // 获取原始箱子的世界位置
+        let targetObject = originalBox;
+        if (originalBox.group) {
+            targetObject = originalBox.group;
+        }
+        targetObject.updateMatrixWorld();
+        const worldPos = new THREE.Vector3();
+        targetObject.getWorldPosition(worldPos);
+
+        const worldQuat = new THREE.Quaternion();
+        targetObject.getWorldQuaternion(worldQuat);
+
+        // 创建幽灵箱子（克隆几何体和材质）
+        const ghostGroup = new THREE.Group();
+        ghostGroup.userData = {
+            containerId: originalBox.containerId,
+            isGhost: true,
+            originalBoxUuid: originalBox.group ? originalBox.group.uuid : originalBox.uuid
+        };
+
+        // 克隆箱子部件
+        let hasClonedParts = false;
+        if (originalBox.parts && Object.keys(originalBox.parts).length > 0) {
+            for (const [key, part] of Object.entries(originalBox.parts)) {
+                if (part.clone) {
+                    const clonedPart = part.clone();
+                    // 确保克隆对象完全不可见
+                    clonedPart.visible = false;
+                    if (clonedPart.material) {
+                        clonedPart.material = clonedPart.material.clone();
+                        clonedPart.material.opacity = 0;
+                        clonedPart.material.transparent = true;
+                        clonedPart.material.visible = false;
+                    }
+                    ghostGroup.add(clonedPart);
+                    hasClonedParts = true;
+                }
+            }
+        } else if (originalBox.group) {
+            // 如果是 carton 结构，克隆 group 的子对象
+            originalBox.group.children.forEach(child => {
+                if (child.clone) {
+                    const clonedChild = child.clone();
+                    // 确保克隆对象完全不可见
+                    clonedChild.visible = false;
+                    if (clonedChild.material) {
+                        clonedChild.material = clonedChild.material.clone();
+                        clonedChild.material.opacity = 0;
+                        clonedChild.material.transparent = true;
+                        clonedChild.material.visible = false;
+                    }
+                    ghostGroup.add(clonedChild);
+                    hasClonedParts = true;
+                }
+            });
+        } else if (originalBox.clone) {
+            // 直接克隆原始对象
+            const clonedBox = originalBox.clone();
+            // 确保克隆对象完全不可见
+            clonedBox.visible = false;
+            if (clonedBox.material) {
+                clonedBox.material = clonedBox.material.clone();
+                clonedBox.material.opacity = 0;
+                clonedBox.material.transparent = true;
+                clonedBox.material.visible = false;
+            }
+            ghostGroup.add(clonedBox);
+            hasClonedParts = true;
+        }
+
+        // 如果没有克隆到任何部件，创建一个简单的立方体作为幽灵箱子
+        if (!hasClonedParts) {
+            const geometry = new THREE.BoxGeometry(1, 1, 1);
+            const material = new THREE.MeshBasicMaterial({ color: 0xff0000, opacity: 0, transparent: true, visible: false });
+            const cube = new THREE.Mesh(geometry, material);
+            cube.visible = false;
+            ghostGroup.add(cube);
+        }
+
+        // 设置位置和旋转
+        ghostGroup.position.copy(worldPos);
+        ghostGroup.quaternion.copy(worldQuat);
+
+        // 添加到场景中
+        this.scene.add(ghostGroup);
+
+        this._ghostBox = ghostGroup;
+        registerGhostBox(this.equipmentId, ghostGroup);
+    }
+    
+    // 移除幽灵箱子
+    removeGhostBox() {
+        if (this._ghostBox) {
+            unregisterGhostBox(this.equipmentId);
+            if (this._ghostBox.parent) {
+                this._ghostBox.parent.remove(this._ghostBox);
+            }
+            this._ghostBox = null;
+        }
+    }
+    
     // 激活顶升移栽（升起）
-    activateLiftTransfer(container = null, y) {
+    activateLiftTransfer(container = null, isOccupied, y) {
         const timeline = gsap.timeline();
         
         if (!this.liftTransferFlag) return timeline;
+        
+        // 创建幽灵箱子用于阻挡后续箱子
+        if (isOccupied) {
+            timeline.add(() => {
+                this.createGhostBox(container);
+            }, 0);
+        }
         
         // 找到顶升移栽结构并升起
         if (this.parts.liftTransfers) {
@@ -871,9 +989,9 @@ export default class rollerConveyor extends BaseEquipment {
         // 如果有周转箱，同步抬起
         if (container && container.group) {
             timeline.add(gsap.to(container.group.position, {
-                y: container.group.position.y + y,
+                y: `+=${y}`,
                 duration: 1,
-                ease: 'power2.out'
+                ease: 'power2.out',
             }), "<");
         }
         
@@ -881,7 +999,7 @@ export default class rollerConveyor extends BaseEquipment {
     }
 
     // 关闭顶升移栽（降下）
-    deactivateLiftTransfer(container = null) {
+    deactivateLiftTransfer(container = null, y) {
         const timeline = gsap.timeline();
         
         if (!this.liftTransferFlag) return timeline;
@@ -899,11 +1017,16 @@ export default class rollerConveyor extends BaseEquipment {
         // 如果有周转箱，同步降下
         if (container && container.group) {
             timeline.add(gsap.to(container.group.position, {
-                y: 0,
+                y: `-=${y}`,
                 duration: 1,
                 ease: 'power2.out'
-            }));
+            }), "<");
         }
+        
+        // 移除幽灵箱子，允许后续箱子继续前进
+        timeline.add(() => {
+            this.removeGhostBox();
+        }, '+=0.2');
         
         return timeline;
     }
@@ -943,7 +1066,6 @@ export default class rollerConveyor extends BaseEquipment {
             this.triggeredBoxes.add(turnoverBox);
             // 激活顶升移栽，并传递周转箱参数
             this.activateLiftTransfer(turnoverBox);
-            console.log(`周转箱到达触发点 (Z坐标: ${this.triggerPoint.toFixed(2)})，激活顶升移栽`);
             return true;
         }
         

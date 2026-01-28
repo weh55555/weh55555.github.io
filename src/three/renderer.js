@@ -56,7 +56,7 @@ class Renderer extends THREE.WebGLRenderer {
     this.controls.maxPolarAngle = 85 * Math.PI / 180; // 最大垂直角度设为90度，这样相机就无法看到底面以下
     // 设置缩放限制
     this.controls.minDistance = 10; // 最小缩放距离（相机到目标点的最小距离）
-    this.controls.maxDistance = 150; // 最大缩放距离（相机到目标点的最大距离）
+    // this.controls.maxDistance = 150; // 最大缩放距离（相机到目标点的最大距离）
     this.controls.update();// 必须调用一次update来初始化控制器
 
     this.shadowMap.enabled = true;// 启用阴影映射
@@ -75,12 +75,17 @@ class Renderer extends THREE.WebGLRenderer {
   }
 
   // 启动动画循环
-  startAnimation(callback) {
+  startAnimation(callback, performanceMonitor = null) {
     if (this.animationFrameId) return;// 防止重复启动
+    this.performanceMonitor = performanceMonitor;
 
     const loop = () => {
       if (typeof callback === 'function') {
         callback(); // 这里才会触发你的console.log
+      }
+      // 更新性能监控数据
+      if (this.performanceMonitor) {
+        this.performanceMonitor.update();
       }
       this.animation();
       this.animationFrameId = requestAnimationFrame(loop);
@@ -107,9 +112,14 @@ class Renderer extends THREE.WebGLRenderer {
     if (this.utils && typeof this.utils.updateFirstPersonControls === 'function') {
       this.utils.updateFirstPersonControls(deltaTime);
     }
+    
+    // 调用跟随相机更新（如果utils已设置）
+    if (this.utils && typeof this.utils.updateFollowCamera === 'function') {
+      this.utils.updateFollowCamera();
+    }
 
-    // 相机跟随逻辑
-    if (this.followTarget) {
+    // 相机跟随逻辑 - 只有在utils未设置或utils不在任何跟随模式下才执行
+    if (this.followTarget && (!this.utils || !['follow', 'firstPersonFollow'].includes(this.utils.currentViewMode))) {
       // 禁用 OrbitControls
       if (this.controls) this.controls.enabled = false;
 
@@ -132,7 +142,7 @@ class Renderer extends THREE.WebGLRenderer {
 
       // 相机始终看向目标
       this.camera.lookAt(targetPos);
-    } else {
+    } else if (!this.utils || !['follow', 'firstPersonFollow'].includes(this.utils.currentViewMode)) {
       // 启用 OrbitControls
       if (this.controls && this.orbitControl) this.controls.enabled = true;
     }

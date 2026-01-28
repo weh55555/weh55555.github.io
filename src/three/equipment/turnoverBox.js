@@ -76,7 +76,7 @@ export default class TurnoverBox {
 
     _createBottomSurface(x, y, z) {
         const bottomSurfaceGeometry = new THREE.BoxGeometry(this.boxWidth, this.boxThickness, this.boxLength);
-        const bottomSurface = new THREE.Mesh(bottomSurfaceGeometry, this.shareMaterials.turnoverBox);
+        const bottomSurface = new THREE.InstancedMesh(bottomSurfaceGeometry, this.shareMaterials.turnoverBox);
         bottomSurface.position.set(x, y, z);
         return bottomSurface;
     }

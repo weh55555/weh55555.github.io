@@ -1,11 +1,154 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
 
+// 直接实现几何体合并功能，避免导入依赖
+class BufferGeometryUtils {
+    static mergeGeometries(geometries) {
+        const isIndexed = geometries[0].index !== null;
+        const attributesUsed = new Set(Object.keys(geometries[0].attributes));
+        const morphAttributesUsed = new Set(Object.keys(geometries[0].morphAttributes));
+        const morphTargetsRelative = geometries[0].morphTargetsRelative;
+        const attributes = {};
+        const morphAttributes = {};
+        const morphTargets = [];
+        let offset = 0;
+
+        for (let i = 0; i < geometries.length; ++i) {
+            const geometry = geometries[i];
+            let attributesCount = geometry.attributes.position.count;
+
+            // 处理索引
+            if (isIndexed) {
+                const index = geometry.getIndex();
+                for (let j = 0; j < index.count; ++j) {
+                    morphTargets.push(index.getX(j) + offset);
+                }
+            } else {
+                for (let j = 0; j < attributesCount; ++j) {
+                    morphTargets.push(offset + j);
+                }
+            }
+
+            // 处理属性
+            for (const name of attributesUsed) {
+                const attribute = geometry.attributes[name];
+                if (!attributes[name]) attributes[name] = [];
+                attributes[name].push(attribute.array);
+            }
+
+            // 处理变形属性
+            for (const name of morphAttributesUsed) {
+                const morphAttribute = geometry.morphAttributes[name];
+                if (morphAttribute) {
+                    if (!morphAttributes[name]) morphAttributes[name] = [];
+                    for (let j = 0; j < morphAttribute.length; ++j) {
+                        morphAttributes[name].push(morphAttribute[j].array);
+                    }
+                }
+            }
+
+            offset += attributesCount;
+        }
+
+        // 创建合并后的几何体
+        const mergedGeometry = new THREE.BufferGeometry();
+
+        // 设置索引
+        if (isIndexed) {
+            mergedGeometry.setIndex(new THREE.Uint32BufferAttribute(morphTargets, 1));
+        }
+
+        // 设置属性
+        for (const name of attributesUsed) {
+            const mergedArray = new Float32Array(offset * geometries[0].attributes[name].itemSize);
+            let offset2 = 0;
+            for (let i = 0; i < attributes[name].length; ++i) {
+                const array = attributes[name][i];
+                mergedArray.set(array, offset2);
+                offset2 += array.length;
+            }
+            mergedGeometry.setAttribute(name, new THREE.BufferAttribute(mergedArray, geometries[0].attributes[name].itemSize));
+        }
+
+        // 设置变形属性
+        for (const name of morphAttributesUsed) {
+            if (morphAttributes[name]) {
+                mergedGeometry.morphAttributes[name] = [];
+                for (let i = 0; i < morphAttributes[name].length / geometries.length; ++i) {
+                    const mergedArray = new Float32Array(offset * geometries[0].morphAttributes[name][0].itemSize);
+                    let offset2 = 0;
+                    for (let j = 0; j < geometries.length; ++j) {
+                        const array = morphAttributes[name][j * (morphAttributes[name].length / geometries.length) + i];
+                        mergedArray.set(array, offset2);
+                        offset2 += array.length;
+                    }
+                    mergedGeometry.morphAttributes[name].push(new THREE.BufferAttribute(mergedArray, geometries[0].morphAttributes[name][0].itemSize));
+                }
+            }
+        }
+
+        mergedGeometry.morphTargetsRelative = morphTargetsRelative;
+        return mergedGeometry;
+    }
+}
+
+// 静态共享资源
+const sharedResources = {
+    textTexture: null,
+    textMaterial: null,
+    textGeometry: null,
+    
+    init() {
+        if (!this.textTexture) {
+            // 创建Canvas用于绘制文字
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            
+            // 设置Canvas尺寸
+            canvas.width = 512;
+            canvas.height = 256;
+            
+            // 清空Canvas，使用半透明背景
+            context.fillStyle = 'rgba(255, 255, 255, 0.3)'; // 半透明白色背景
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 设置文字样式 - 使用用户要求的文字颜色
+            context.fillStyle = '#a91f24'; // 文字颜色
+            context.font = 'bold 100px Arial'; // 文字大小，确保可见
+            context.textAlign = 'center'; // 文字居中对齐
+            context.textBaseline = 'middle'; // 文字垂直居中
+            
+            // 绘制第一行文字 "FLUX"
+            context.fillText('FLUX', canvas.width / 2, canvas.height / 2 - 40);
+            
+            // 绘制第二行文字 "WCS"
+            context.fillText('WCS', canvas.width / 2, canvas.height / 2 + 40);
+            
+            // 创建Canvas纹理
+            this.textTexture = new THREE.CanvasTexture(canvas);
+            this.textTexture.needsUpdate = true;
+            
+            // 创建共享材质
+            this.textMaterial = new THREE.MeshBasicMaterial({
+                map: this.textTexture,
+                transparent: true, // 启用透明度
+                side: THREE.DoubleSide, // 双面可见
+                depthTest: true, // 启用深度测试，允许被其他物体阻挡
+                depthWrite: true // 写入深度缓冲区，影响其他物体的渲染
+            });
+            
+            // 创建共享几何体
+            this.textGeometry = new THREE.PlaneGeometry(3, 1.5);
+        }
+    }
+};
+
 export default class Carton {
     constructor(scene) {
         this.scene = scene;
         this.group = new THREE.Group(); // 主容器
         this.parts = {};// 部件集合
+        this.shareGeometries = {}; // 共享几何体对象
         this._tempVector = new THREE.Vector3(); // 用于复用的临时向量
 
         // 预定义共享材质 - 纸箱材质
@@ -25,11 +168,20 @@ export default class Carton {
             })
         };
         
+        // 文字相关属性 - 使用平面Mesh实现
+        this.textMesh = null;
+        this.textCanvas = null;
+        this.textContext = null;
+        
         this.cartonLength = 4;// 周转箱长度
         this.cartonWidth = 3;// 周转箱宽度
         this.cartonHeight = 2;// 周转箱高度
         this.cartonAngle = 0;// 周转箱角度
         this.cartonColor = this.shareMaterials.frame.color.getHex();// 周转箱颜色
+
+        this.length = this.cartonLength;// 周转箱长度
+        this.width = this.cartonWidth;// 周转箱宽度
+        this.height = this.cartonHeight;// 周转箱高度
 
         this.preCartonLength = this.cartonLength;// 用于检测纸箱长度变化
         this.preCartonWidth = this.cartonWidth;// 用于检测纸箱宽度变化
@@ -41,21 +193,25 @@ export default class Carton {
 
     // 初始化结构
     _initStructure(){
-        // 创建纸箱
-        this.parts.frame = new THREE.Group();
-        const frame = this._createFrame();
-        this.parts.frame.add(frame);
+        // 初始化共享几何体对象
+        this.shareGeometries = {};
+        
+        // 创建纸箱主体几何体
+        this.parts.frame = this._createFrame();
 
-        // 创建纸缝
-        this.parts.gap = new THREE.Group();
-        const gap1 = this._createGap01();
-        const gap2 = this._createGap02(this.cartonLength / 2);
-        const gap3 = this._createGap02(-this.cartonLength / 2);
-        this.parts.gap.add(gap1, gap2, gap3);
+        // 创建纸缝几何体
+        this.parts.gap1 = this._createGap01();
+        this.parts.gap2 = this._createGap02(this.cartonLength / 2);
+        this.parts.gap3 = this._createGap02(-this.cartonLength / 2);
 
+        // 创建2D平面文字
+        this._createTextMesh();
+        
         this.group.add(
             this.parts.frame,
-            this.parts.gap
+            this.parts.gap1,
+            this.parts.gap2,
+            this.parts.gap3
         );
 
         this.group.userData = {
@@ -71,27 +227,55 @@ export default class Carton {
         this.scene.add(this.group);
     }
 
-    // 创建纸箱框架
+    // 创建纸箱框架几何体
     _createFrame() {
-        const geometry = new THREE.BoxGeometry(this.cartonLength, this.cartonHeight, this.cartonWidth);
-        const frame = new THREE.Mesh(geometry, this.shareMaterials.frame);
-        frame.position.set(0, this.cartonHeight / 2, 0);
+        // 复用共享几何体，避免重复创建
+        let frameGeometry = this.shareGeometries.frame;
+        // 如果共享几何体不存在或尺寸变化，重新创建
+        if (!frameGeometry || 
+            frameGeometry.parameters.width !== this.cartonLength ||
+            frameGeometry.parameters.height !== this.cartonHeight ||
+            frameGeometry.parameters.depth !== this.cartonWidth) {
+            frameGeometry = new THREE.BoxGeometry(this.cartonLength, this.cartonHeight, this.cartonWidth);
+            // 设置位置偏移
+            frameGeometry.translate(0, this.cartonHeight / 2, 0);
+            this.shareGeometries.frame = frameGeometry;
+        }
+        
+        const frame = new THREE.Mesh(frameGeometry, this.shareMaterials.frame);
         return frame;
     }
 
-    // 创建纸缝
+    // 创建纸缝几何体
     _createGap01() {
-        const geometry = new THREE.BoxGeometry(this.cartonLength, 0.01, 0.02);
-        const gap = new THREE.Mesh(geometry, this.shareMaterials.gap);
-        gap.position.set(0, this.cartonHeight, 0);
+        // 复用共享几何体，避免重复创建
+        let gapGeometry = this.shareGeometries.gap1;
+        // 如果共享几何体不存在或长度变化，重新创建
+        if (!gapGeometry || gapGeometry.parameters.width !== this.cartonLength) {
+            gapGeometry = new THREE.BoxGeometry(this.cartonLength, 0.01, 0.02);
+            // 设置位置偏移
+            gapGeometry.translate(0, this.cartonHeight, 0);
+            this.shareGeometries.gap1 = gapGeometry;
+        }
+        
+        const gap = new THREE.Mesh(gapGeometry, this.shareMaterials.gap);
         return gap;
     }
 
-    // 创建纸缝
+    // 创建纸缝几何体
     _createGap02(x) {
-        const geometry = new THREE.BoxGeometry(this.cartonWidth, 0.01, 0.02);
-        const gap = new THREE.Mesh(geometry, this.shareMaterials.gap);
-        gap.rotation.set(0, Math.PI / 2, 0, );
+        // 复用共享几何体，避免重复创建
+        let gapGeometry = this.shareGeometries.gap2;
+        // 如果共享几何体不存在或宽度变化，重新创建
+        if (!gapGeometry || gapGeometry.parameters.width !== this.cartonWidth) {
+            gapGeometry = new THREE.BoxGeometry(this.cartonWidth, 0.01, 0.02);
+            // 设置旋转
+            gapGeometry.rotateY(Math.PI / 2);
+            this.shareGeometries.gap2 = gapGeometry;
+        }
+        
+        const gap = new THREE.Mesh(gapGeometry, this.shareMaterials.gap);
+        // 设置位置偏移
         gap.position.set(x, this.cartonHeight, 0);
         return gap;
     }
@@ -135,8 +319,48 @@ export default class Carton {
 
     // 移除全部组件
     _removeAllComponents() {  
-        this.group.remove(this.parts.frame);
-        this.group.remove(this.parts.gap);
+        // 移除所有部件
+        if (this.parts.frame) {
+            this.group.remove(this.parts.frame);
+            this.parts.frame = null;
+        }
+        
+        if (this.parts.gap1) {
+            this.group.remove(this.parts.gap1);
+            this.parts.gap1 = null;
+        }
+        
+        if (this.parts.gap2) {
+            this.group.remove(this.parts.gap2);
+            this.parts.gap2 = null;
+        }
+        
+        if (this.parts.gap3) {
+            this.group.remove(this.parts.gap3);
+            this.parts.gap3 = null;
+        }
+        
+        // 移除文字平面
+        if (this.textMesh) {
+            if (this.textMesh.parent === this.group) {
+                this.group.remove(this.textMesh);
+            }
+            // 释放资源
+            this.textMesh.geometry.dispose();
+            this.textMesh.material.dispose();
+            this.textMesh = null;
+        }
+        
+        // 清空共享几何体，避免内存泄漏
+        if (this.shareGeometries) {
+            for (const key in this.shareGeometries) {
+                if (this.shareGeometries[key]) {
+                    this.shareGeometries[key].dispose();
+                }
+            }
+            this.shareGeometries = {};
+        }
+        
         this._disposeGroup(this.group);
     }
 
@@ -144,8 +368,34 @@ export default class Carton {
     _disposeGroup(group) {
         group.traverse(child => {
             if (child.isMesh) {
-                child.geometry.dispose();
-                child.material.dispose();
+                if (child.geometry) {
+                    child.geometry.dispose();
+                }
+                // 不释放共享材质，只释放非共享材质
+                if (child.material) {
+                    // 检查是否是共享材质
+                    let isSharedMaterial = false;
+                    for (const key in this.shareMaterials) {
+                        if (this.shareMaterials[key] === child.material) {
+                            isSharedMaterial = true;
+                            break;
+                        }
+                    }
+                    // 检查是否是文字材质
+                    if (sharedResources.textMaterial && sharedResources.textMaterial === child.material) {
+                        isSharedMaterial = true;
+                    }
+                    // 只释放非共享材质
+                    if (!isSharedMaterial) {
+                        if (Array.isArray(child.material)) {
+                            child.material.forEach(mat => {
+                                mat.dispose();
+                            });
+                        } else {
+                            child.material.dispose();
+                        }
+                    }
+                }
             }
         });
     }
@@ -163,6 +413,46 @@ export default class Carton {
         // worldPosition.y += this.cartonHeight / 2;
 
         return worldPosition;
+    }
+    
+    // 创建2D平面文字Mesh
+    _createTextMesh() {
+        // 清除之前的文字Mesh
+        if (this.textMesh) {
+            if (this.textMesh.parent === this.scene) {
+                this.scene.remove(this.textMesh);
+            } else if (this.textMesh.parent === this.group) {
+                this.group.remove(this.textMesh);
+            }
+            // 注意：不要释放共享资源
+            this.textMesh = null;
+        }
+        
+        // 初始化共享资源
+        sharedResources.init();
+        
+        // 使用共享资源创建文字平面
+        const textMesh = new THREE.Mesh(sharedResources.textGeometry, sharedResources.textMaterial);
+        
+        // 设置文字平面在纸箱组中的相对位置，位于纸箱顶部上方，避免被遮挡
+        textMesh.position.set(
+            0, // 水平居中（相对于纸箱）
+            this.cartonHeight + 0.01, // 位于纸箱上表面上方，增大距离避免被遮挡
+            0 // 垂直居中（相对于纸箱）
+        );
+        
+        // 旋转平面，使其平放在纸箱顶部（默认平面是垂直的，需要绕X轴旋转90度）
+        textMesh.rotation.x = -Math.PI / 2;
+        
+        // 确保文字平面朝向正确，文字朝上
+        textMesh.rotation.y = 0;
+        textMesh.rotation.z = 0;
+        
+        // 保存引用
+        this.textMesh = textMesh;
+        
+        // 将文字平面添加到纸箱组中，这样它会自动跟随纸箱移动
+        this.group.add(textMesh);
     }
 
     // ========== GSAP 动画接口 ==========
@@ -241,6 +531,69 @@ export default class Carton {
         tl.add(this.gsapZMoveTo(z, baseDuration), "+=0.2");
 
         return tl;
+    }
+
+    // 静态方法：创建实例化纸箱
+    static createInstancedCartons(scene, positions, options = {}) {
+        const {
+            length = 4,
+            width = 3,
+            height = 2,
+            color = 0xedcba4
+        } = options;
+
+        // 创建纸箱几何体
+        const geometry = new THREE.BoxGeometry(length, height, width);
+        // 设置位置偏移
+        geometry.translate(0, height / 2, 0);
+
+        // 添加颜色属性，用于实例化高亮显示
+        const colors = new Float32Array(positions.length * 3);
+        const colorObj = new THREE.Color(color);
+        for (let i = 0; i < positions.length; i++) {
+            colorObj.toArray(colors, i * 3);
+        }
+        geometry.setAttribute('color', new THREE.InstancedBufferAttribute(colors, 3));
+
+        // 创建材质
+        const material = new THREE.MeshPhongMaterial({
+            color: color,
+            specular: 0x333333,
+            shininess: 5,
+            reflectivity: 0.1,
+            vertexColors: true // 启用顶点颜色，以便支持实例化颜色
+        });
+
+        // 创建实例化网格
+        const instancedMesh = new THREE.InstancedMesh(
+            geometry,
+            material,
+            positions.length
+        );
+
+        // 设置每个实例的矩阵
+        const matrix = new THREE.Matrix4();
+        for (let i = 0; i < positions.length; i++) {
+            const position = positions[i];
+            matrix.makeTranslation(position.x, position.y, position.z);
+            instancedMesh.setMatrixAt(i, matrix);
+        }
+
+        // 标记实例矩阵需要更新
+        instancedMesh.instanceMatrix.needsUpdate = true;
+
+        // 设置用户数据
+        instancedMesh.userData = {
+            length: length,
+            width: width,
+            height: height,
+            color: color
+        };
+
+        // 添加到场景
+        scene.add(instancedMesh);
+
+        return instancedMesh;
     }
 
 }

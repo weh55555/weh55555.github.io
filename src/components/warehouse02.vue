@@ -1,5 +1,17 @@
-﻿﻿<template>
+<template>
     <div class="splitter-container">
+    <!-- 加载进度条 -->
+    <div v-if="loading.show" class="loading-container">
+        <el-progress 
+            :percentage="loading.progress" 
+            :format="percentageFormat"
+            :color="['#108ee9', '#87d068']"
+            stripe
+            :show-text="true"
+        >
+        </el-progress>
+        <div class="loading-text">{{ loading.text }}</div>
+    </div>
     <div style="position: fixed; bottom: 20px; right: 20px; z-index: 2000;">
         <el-tooltip effect="light" content="期待您宝贵的建议" placement="top">
             <el-affix position="bottom">
@@ -63,7 +75,9 @@
                                     <el-button type="primary" text size="small"
                                         @click="popOver.storageDialogVisible = true">入库操作</el-button>
                                     <el-button type="primary" text size="small"
-                                        @click="popOver.outStorageDialogVisible = true">出库操作</el-button> 
+                                        @click="popOver.outStorageDialogVisible = true">出库操作</el-button>
+                                    <el-button type="primary" text size="small"
+                                        @click="popOver.randomOccupancyDialogVisible = true">随机占位</el-button> 
                                 </div>
                             </div>
                         </div>
@@ -113,13 +127,18 @@
                                 </div>
                                 <div>
                                     <span class="demonstration">地面长度</span>
-                                    <el-input-number v-model="environment.groundLength" :step="5" :min="1" :max="500"
+                                    <el-input-number v-model="environment.groundLength" :step="5" :min="1" :max="5000"
                                         size="small" @change="changeGroundSize" />
                                 </div>
                                 <div>
                                     <span class="demonstration">地面宽度</span>
-                                    <el-input-number v-model="environment.groundWidth" :step="5" :min="1" :max="500"
+                                    <el-input-number v-model="environment.groundWidth" :step="5" :min="1" :max="5000"
                                         size="small" @change="changeGroundSize" />
+                                </div>
+                                <div>
+                                    <span class="demonstration">网格尺寸</span>
+                                    <el-input-number v-model="environment.gridSize" :step="5" :min="1" :max="5000"
+                                        size="small" @change="changeGridSize" />
                                 </div>
                                 <div>
                                     <span class="demonstration">网格细分</span>
@@ -133,6 +152,10 @@
                                 <div>
                                     <span class="demonstration">网格辅助工具</span>
                                     <el-switch v-model="environment.gridHelper" @change="changeGridHelper" />
+                                </div>
+                                <div>
+                                    <span class="demonstration">是否增加地面</span>
+                                    <el-switch v-model="environment.groundHelper" @change="changeGroundHelper" />
                                 </div>
 
                                 <!-- 灯光控制设置 -->
@@ -718,14 +741,16 @@
 
     <!-- 路线规划组件 -->
     <RouteMarkerComponent 
-      v-if="visible.rollerConveyor || visible.curvedRollerConveyor || isRouteMarking" 
+      v-if="visible.rollerConveyor || visible.curvedRollerConveyor || isRouteMarking || isLightElectricMarking" 
       :scene="scene" 
       :camera="camera" 
       :renderer="renderer" 
       :currentEquipment="currentEquipment"
       :isRouteMarking="isRouteMarking"
+      :isLightElectricMarking="isLightElectricMarking"
       :allRoute="allRoute"
       @update:isRouteMarking="isRouteMarking = $event"
+      @update:isLightElectricMarking="isLightElectricMarking = $event"
       @update:allRoute="allRoute = $event"
     />
 
@@ -739,7 +764,8 @@
         :visible="{ 
             storage: popOver.storageDialogVisible, 
             outStorage: popOver.outStorageDialogVisible,
-            cargoGoods: popOver.cargoGoodsDialogVisible 
+            cargoGoods: popOver.cargoGoodsDialogVisible,
+            randomOccupancy: popOver.randomOccupancyDialogVisible
         }" 
         :form-data="popOver" 
         :allRoute="allRoute"
@@ -747,43 +773,86 @@
             popOver.storageDialogVisible = newVisible.storage;
             popOver.outStorageDialogVisible = newVisible.outStorage;
             popOver.cargoGoodsDialogVisible = newVisible.cargoGoods;
+            popOver.randomOccupancyDialogVisible = newVisible.randomOccupancy;
         }" 
-        @animation-complete="(type, containerId) => {
-            ElMessage.success(type === 'storage' ? `容器${containerId}入库操作完成` : `容器${containerId}出库操作完成`);
+        @animation-complete="(type, completedContainerId) => {
+            ElMessage.success(type === 'storage' ? `容器${completedContainerId}入库操作完成` : `容器${completedContainerId}出库操作完成`);
+            // 只有当动画完成的是当前正在跟随的箱子时，才恢复到轨道视角
+            if (utils && utils.currentViewMode === 'follow') {
+                // 检查当前跟随的是否是刚完成动画的箱子
+                if (utils.followingContainerId === completedContainerId || 
+                    (utils.followingObject && (utils.followingObject.containerId === completedContainerId || utils.followingObject.equipmentId === completedContainerId))) {
+                    utils.stopFollowing();
+                }
+            }
         }"
         @animation-error="(type, error) => {
             ElMessage.error(type === 'storage' ? `容器${containerId}入库操作失败` : `容器${containerId}出库操作失败`);
+            // 只有当动画失败的是当前正在跟随的箱子时，才恢复到轨道视角
+            if (utils && utils.currentViewMode === 'follow') {
+                // 检查当前跟随的是否是刚失败动画的箱子
+                if (utils.followingContainerId === containerId || 
+                    (utils.followingObject && (utils.followingObject.containerId === containerId || utils.followingObject.equipmentId === containerId))) {
+                    utils.stopFollowing();
+                }
+            }
+        }"
+        @toggle-first-person-view="(data) => {
+            // 直接将containerId传递给followObject方法，明确指定使用firstPerson模式
+            if (utils && utils.followObject) {
+                utils.followObject(data.containerId, { x: -7, y: 12, z: 0 }, 'firstPerson');
+                ElMessage.success(`已切换到箱子${data.containerId}的第一视角！`);
+            }
         }"
     />
+    
+    <!-- 性能监控组件 -->
+    <PerformanceMonitorComponent v-if="performanceMonitor" :performance-monitor="performanceMonitor" />
 </template>
 
 <script setup>
-import { onMounted, ref, reactive, shallowRef, markRaw } from 'vue';
+import { onMounted, ref, reactive, shallowRef, markRaw, watch } from 'vue';
 import { DragControls } from 'three/examples/jsm/controls/DragControls';
-import { ElNotification, ElMessageBox, ElMessage, ElSlider, ElColorPicker } from 'element-plus';
+import { ElNotification, ElMessageBox, ElMessage, ElSlider, ElColorPicker, ElProgress } from 'element-plus';
 import * as THREE from 'three';
 import Utils from "@/three/utils";
 import Renderer from "@/three/renderer";
 import Physics from '@/three/physics';
 import LiftingStacker from '@/three/equipment/liftingStacker';
 import SingleDeepShelf from '@/three/equipment/ASRSShelf';
+import PalletShelf from '@/three/equipment/palletShelf';
+import PartitionShelf from '@/three/equipment/partitionShelf';
 import RollerConveyor from '@/three/equipment/rollerConveyor';
 import CurvedRollerConveyor from '@/three/equipment/curvedRollerConveyor';
 import TurnoverBox from '@/three/equipment/turnoverBox';
 import Pallet from '@/three/equipment/pallet';
 import TextPrompt from '@/three/equipment/textPrompt.js';
+import { PerformanceMonitor } from '@/three/performanceMonitor';
+import PerformanceMonitorComponent from '@/components/PerformanceMonitorComponent.vue';
 import ContainerManager from '@/three/manger/containerManager';
 import Carton from '@/three/equipment/carton';
 import RoboticArm from '@/three/equipment/roboticArm';
 import Guardrail from '@/three/equipment/guardrail';
-import { setContainerManager } from '@/three/webSocket/handlers';
+import { setContainerManager, setScene, setAllRoute } from '@/three/webSocket/handlers';
 import { getDeviceById, unregisterDevice } from '@/three/manger/equipmentManager';
 import { getShelfById, unregisterShelf } from '@/three/manger/shelfManager';
 import { commandHandlers } from '@/three/webSocket/handlers';
 import EquipmentDialogManager from '@/components/dialog/EquipmentDialogManager.vue';
 import RouteMarkerComponent from '@/components/component/RouteMarkerComponent.vue';
 import AnimationSimulation from '@/components/dialog/animationSimulation.vue';
-const data = [
+// 加载状态管理
+const loading = ref({
+    show: false,
+    progress: 0,
+    text: '正在加载场景...'
+});
+
+// 进度条格式化函数
+const percentageFormat = (percentage) => {
+    return `${percentage.toFixed(0)}%`;
+};
+
+const data =[
     {
         label: '基础设置',
         children: [
@@ -818,6 +887,8 @@ const data = [
                 label: '货架',
                 children: [
                     { label: '立库货架', type: 'singleDeepShelf', isLeaf: true },
+                    { label: '托盘式货架', type: 'palletShelf', isLeaf: true },
+                    { label: '隔板式货架', type: 'partitionShelf', isLeaf: true },
                 ],
             },
             {
@@ -843,6 +914,7 @@ const data = [
 ];
 // 对话框相关状态
 const isRouteMarking = ref(false);
+const isLightElectricMarking = ref(false);
 const allRoute = ref([]);
 const dialogVisible = ref(false);
 const dialogEquipmentType = ref('');
@@ -874,9 +946,11 @@ const environment = reactive({
     groundColor: '#dddddd',
     groundLength: 100,
     groundWidth: 100,
+    gridSize: 100,
     gridDivisions: 100,
     axesHelper: true,
     gridHelper: true,
+    groundHelper: true,
     // 灯光控制相关配置
     lights: {
         directionalLight: {
@@ -1006,6 +1080,7 @@ const popOver = reactive({
     contextMenuVisible: false,
     storageDialogVisible: false,
     outStorageDialogVisible: false,
+    randomOccupancyDialogVisible: false,
     virtualRef: null,// 新增，用于存储虚拟引用
     lastClickEvent: null,// 可选：存储上次点击的event,用于在popover外点击时关闭
 });
@@ -1102,7 +1177,17 @@ const EQUIPMENT_SERIALIZERS = {
 // 使用shallowRef只监听顶层属性变化
 const dialogEquipmentData = shallowRef({});
 
+// 监听allRoute变化，更新全局变量
+watch(
+    () => allRoute.value,
+    (newAllRoute) => {
+        setAllRoute(newAllRoute);
+    },
+    { deep: true }
+);
+
 let scene, camera, renderer, utils, dragControls, currentEquipment, selectedMesh, globalClickListener, physics;
+const performanceMonitor = ref(null);
 
 const draggableObjects = [];
 
@@ -1110,6 +1195,7 @@ const onTreeNodeDragStart = (item, event) => {
     event.dataTransfer.setData('equipmentType', item.data.type);
 };
 
+// 拖拽生成设备
 const onDrop = (event) => {
     const equipmentType = event.dataTransfer.getData('equipmentType');
 
@@ -1303,6 +1389,8 @@ const onClick = (event) => {
     }
 };
 
+// 移除全局高亮材质，使用更高效的高亮方式
+
 // 高光效果显示,并显示对应面板并同步设备属性值
 function selectEquipment(group) {
     // 清除之前的选中状态
@@ -1314,38 +1402,43 @@ function selectEquipment(group) {
     currentEquipment = equipmentInstance;
     currentEquipment._isSelected = true;
 
-    // 高亮显示（简单做法：给所有子 mesh 加一个发光边框或改变材质）
+    // 修复：确保所有子mesh都能被正确高亮和恢复
+    let highlightedMeshes = [];
+    
+    // 遍历所有子mesh，记录需要高亮的mesh
     group.traverse((child) => {
         if (child.isMesh) {
-            // 保存原始材质
-            if (!child.userData.originalMaterial) {
-                child.userData.originalMaterial = Array.isArray(child.material)
-                    ? child.material.map(mat => mat.clone())
-                    : child.material.clone();
-            }
-
-            // 创建高亮材质（边缘发光效果）
-            const outlineMaterial = new THREE.MeshBasicMaterial({
-                color: 0x00ffff,
-                transparent: true,
-                opacity: 0.3,
-                side: THREE.DoubleSide
-            });
-
-            // 临时替换材质
-            child.material = outlineMaterial;
+            highlightedMeshes.push(child);
         }
     });
-
+    
+    // 高亮显示
+    highlightedMeshes.forEach((child) => {
+        // 保存原始材质，确保每次都能正确恢复
+        child.userData.originalMaterial = child.material;
+        
+        // 使用简单可靠的高亮方式：直接替换为高亮材质
+        // 这种方式虽然性能稍差，但能确保所有材质都能正确恢复
+        child.material = new THREE.MeshBasicMaterial({
+            color: 0x00ffff,
+            transparent: true,
+            opacity: 0.3,
+            side: THREE.DoubleSide
+        });
+    });
+    
+    // 保存需要高亮的mesh，以便后续恢复
+    group.userData.highlightedMeshes = highlightedMeshes;
+    
     selectedMesh = group;
 
     // 根据设备类型显示对应面板
     const equipmentType = group.name;
 
-    // 全部隐藏
-    Object.keys(visible).forEach(key => {
+    // 全部隐藏（优化：使用for...in循环，比Object.keys().forEach更快）
+    for (const key in visible) {
         visible[key] = false;
-    });
+    }
     visible.globalSetting = true; // 未知设备显示全局设置
 
 
@@ -1480,18 +1573,27 @@ function selectEquipment(group) {
 function clearSelection() {
     if (selectedMesh) {
         selectedMesh._isSelected = false;
-        // 恢复原始材质
-        selectedMesh.traverse((child) => {
+        
+        // 修复：确保所有高亮mesh都能被正确恢复
+        const highlightedMeshes = selectedMesh.userData.highlightedMeshes || [];
+        highlightedMeshes.forEach((child) => {
             if (child.isMesh && child.userData.originalMaterial) {
+                // 恢复原始材质
                 child.material = child.userData.originalMaterial;
+                // 清除原始材质引用，确保下次高亮时能正确保存
                 delete child.userData.originalMaterial;
             }
         });
+        
+        // 清除高亮记录
+        delete selectedMesh.userData.highlightedMeshes;
     }
     selectedMesh = null;
 
-    // 隐藏属性面板或显示全局设置
-    Object.keys(visible).forEach(key => visible[key] = false);
+    // 隐藏属性面板或显示全局设置（优化：使用for...in循环，比Object.keys().forEach更快）
+    for (const key in visible) {
+        visible[key] = false;
+    }
     visible.globalSetting = true;
 }
 
@@ -1712,6 +1814,12 @@ const addEquipmentToScene = (type, position) => {
             break;
         case 'singleDeepShelf':
             equipment = new SingleDeepShelf(scene);
+            break;
+        case 'palletShelf':
+            equipment = new PalletShelf(scene);
+            break;
+        case 'partitionShelf':
+            equipment = new PartitionShelf(scene);
             break;
         case 'rollerConveyor':
             equipment = new RollerConveyor(scene);
@@ -2546,7 +2654,7 @@ function loadScene(file) {
     }
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
         while (scene.children.length > 0) {
             scene.remove(scene.children[0]);
         }
@@ -2577,7 +2685,8 @@ function loadScene(file) {
         }
         // 设置网格
         if (Array.isArray(sceneData.grid) && sceneData.grid.length > 0) {
-            utils.changeGridDivisons(sceneData.grid[0].size);
+            // utils.changeGridDivisions(sceneData.grid[0].size);
+            utils.changeGridSize(sceneData.grid[0].size, sceneData.grid[0].divisions);
             utils.gridHelper.userData.color1 = sceneData.grid.color1;
             utils.gridHelper.userData.color2 = sceneData.grid.color2;
         }
@@ -2704,8 +2813,20 @@ function loadScene(file) {
            allRoute.value = [...sceneData.allRoute];
         }
 
-        // 递归加载设备
-        utils.loadShelfFromJSON(physics, scene, sceneData.equipmentList, draggableObjects);
+        // 显示进度条
+        loading.value.show = true;
+        loading.value.progress = 0;
+        loading.value.text = '正在加载设备...';
+
+        // 递归加载设备，添加进度回调
+        await utils.loadShelfFromJSON(physics, scene, sceneData.equipmentList, draggableObjects, (progress) => {
+            loading.value.progress = Math.round(progress);
+            loading.value.text = '正在加载设备...';
+        });
+
+        // 加载完成
+        loading.value.show = false;
+        ElMessage.success('场景加载成功！');
     };
     reader.readAsText(file);
 }
@@ -2725,6 +2846,13 @@ function lockView() {
     // 启用/禁用拖拽控制
     if (dragControls) {
         dragControls.enabled = !view.lock;
+    }
+}
+
+// 修改阻尼效果
+function changeEnableDamping() {
+    if (renderer) {
+        renderer.setEnableDamping(view.enableDamping);
     }
 }
 
@@ -2764,9 +2892,14 @@ function changeGroundSize() {
     utils.changeGroundAndGridSize(environment.groundLength, environment.groundWidth)
 }
 
+// 修改网格尺寸
+function changeGridSize() {
+    utils.changeGridSize(environment.gridSize, environment.gridDivisions);
+}
+
 // 修改网格细分
 function changeGridDivisions() {
-    utils.changeGridDivisons(environment.gridDivisions);
+    utils.changeGridDivisions(environment.gridDivisions);
 }
 
 // 动态开关坐标轴辅助器
@@ -2777,6 +2910,11 @@ function changeAxesHelper() {
 // 动态开关网格辅助工具
 function changeGridHelper() {
     utils.toggleGridHelper();
+}
+
+// 动态开关地面辅助工具
+function changeGroundHelper() {
+    utils.toggleGroundHelper();
 }
 
 // 修改护栏参数
@@ -3043,6 +3181,10 @@ onMounted(() => {
 
     const cm = new ContainerManager(scene, physics);
     setContainerManager(cm);
+    
+    // 设置全局场景和路由
+    setScene(scene);
+    setAllRoute(allRoute.value);
 
     camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
     camera.position.set(10, 10, 10);
@@ -3050,22 +3192,27 @@ onMounted(() => {
 
     renderer = new Renderer(scene, camera, 10);
 
+    // 创建性能监控实例
+    performanceMonitor.value = new PerformanceMonitor(renderer);
+
     utils = new Utils({
         scene,
         camera,
         renderer,
     })
 
+    // 将ContainerManager实例传递给utils
+    if (utils.setContainerManager) {
+        utils.setContainerManager(cm);
+    }
+
     // 将utils实例引用设置到renderer中，以便动画循环中调用第一人称控制器更新
     renderer.setUtils(utils)
-
-    // 灯光已通过utils初始化，这里不需要额外添加
-    // 如果需要自定义灯光配置，可以这样做：
-    // utils.initLights({
-    //   directionalPosition: { x: 20, y: 20, z: 20 },
-    //   directionalIntensity: 1.2,
-    //   ambientIntensity: 0.6
-    // });
+    
+    // 将utils实例暴露到window对象上，便于其他组件访问
+    if (typeof window !== 'undefined') {
+        window.utils = utils;
+    }
 
     // 初始化灯光，确保灯光对象存在
     utils.initLights({
@@ -3105,8 +3252,8 @@ onMounted(() => {
     // 鼠标右键事件监听
     window.addEventListener('contextmenu', showContextMenu, false);
 
-    // 渲染循环
-    renderer.startAnimation();
+    // 渲染循环，传递性能监控实例
+    renderer.startAnimation(null, performanceMonitor.value);
 
     return () => {
         // ... 其他清理 ...
@@ -3133,6 +3280,26 @@ body {
     margin: 0;
     padding: 0;
     overflow: hidden;
+}
+
+.loading-container {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 9999;
+    background-color: rgba(255, 255, 255, 0.95);
+    padding: 30px;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    width: 400px;
+    text-align: center;
+}
+
+.loading-text {
+    margin-top: 15px;
+    font-size: 16px;
+    color: #606266;
 }
 
 .demo-panel {

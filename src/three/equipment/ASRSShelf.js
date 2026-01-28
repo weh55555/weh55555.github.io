@@ -1,4 +1,4 @@
-// 单深位立库库位
+// 立库库位
 import * as THREE from "three";
 import { BaseEquipment } from './baseEquipment'
 
@@ -45,26 +45,17 @@ export default class ASRSShelf extends BaseEquipment {
         this.supportLength = 0.4;// 立柱支撑长度
         this.supportWidth = 0.4;// 立柱支撑宽度
 
-        // this.preshelvesHeight = this.shelvesHeight; // 用于检测高度变化
         this.preStorageLength = this.storageLength; // 用于检测库位长度变化
         this.preStorageWidth = this.storageWidth;// 用于检测库位宽度变化
         this.preStorageHeight = this.storageHeight;// 用于检测库位高度变化
         this.preStorageLevel = this.storageLevel;// 用于检测库位层数变化
         this.preRowNum = this.params.rowNum;// 用于检测库位排数变化
-        // this.preInterval = this.params.interval;// 用于检测库位间隔变化
         this.preShelvesColumn = this.params.shelvesColumn;// 用于检测库位列数变化
         this.preShelvesDepth = this.params.shelvesDepth;// 用于检测库位深度变化
         this.preAisleInterval = this.params.aisleInterval;// 用于检测巷道间距变化
         this.preSingleDeepShelfAngle = this.singleDeepShelfAngle;// 用于检测单深位库位在Y轴的坐标变化
 
-        // 预定义共享几何体
-        this.shareGeometries = {
-            column: new THREE.BoxGeometry(this.colomnWidth, this.shelvesHeight, this.colomnLength),// 立柱
-            crossbar: new THREE.BoxGeometry(this.crossbarWidth, this.crossbarHeight, this.storageLength),// 横梁
-            support: new THREE.BoxGeometry(this.supportWidth, this.supportLength, this.supportWidth),// 立柱支撑
-        };
-
-        // 预定义共享材质
+        // 初始化共享材质
         this.shareMaterials = {
             frame: new THREE.MeshPhongMaterial({
                 color: 0xE6E8FA,
@@ -72,37 +63,77 @@ export default class ASRSShelf extends BaseEquipment {
             })
         };
 
+        // 初始化共享几何体对象
+        this.shareGeometries = {};
+
         this._initStructure();
     }
 
     _initStructure() {
+        // 重新初始化共享几何体对象
+        this.shareGeometries = {
+            column: null,
+            crossbar: null,
+            support: null
+        };
+        
         // ========== 左列立柱 ==========
         this.parts.columns = new THREE.Group();
+        
+        // 计算需要的立柱数量
+        let columnCount = 0;
         for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
-            const leftColumn01 = this._createColumn(-this.params.aisleInterval / 2 - this.storageWidth * depth, this.storageLength / 2)
-            const leftColumn02 = this._createColumn(-this.params.aisleInterval / 2 - this.storageWidth - this.storageWidth * depth, this.storageLength / 2)
-            this.parts.columns.add(leftColumn01, leftColumn02)
+            columnCount += 2; // 每一层的两个立柱
+            columnCount += 2 * (this.params.shelvesColumn + 1); // 根据库位列数的立柱
+        }
+        for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
+            columnCount += 2; // 右列每一层的两个立柱
+            columnCount += 2 * (this.params.shelvesColumn + 1); // 右列根据库位列数的立柱
+        }
+        
+        // 初始化立柱几何体
+        const columnGeometry = new THREE.BoxGeometry(this.colomnWidth, this.shelvesHeight, this.colomnLength);
+        
+        // 使用实例化网格渲染立柱，减少绘制调用
+        const instancedColumnMesh = new THREE.InstancedMesh(
+            columnGeometry,
+            this.shareMaterials.frame,
+            columnCount
+        );
+        
+        let instanceId = 0;
+        const matrix = new THREE.Matrix4();
+        
+        // 左列立柱
+        for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
+            // 每层的两个立柱
+            this._setInstanceMatrix(instancedColumnMesh, instanceId++, -this.params.aisleInterval / 2 - this.storageWidth * depth, this.shelvesHeight / 2, this.storageLength / 2, matrix);
+            this._setInstanceMatrix(instancedColumnMesh, instanceId++, -this.params.aisleInterval / 2 - this.storageWidth - this.storageWidth * depth, this.shelvesHeight / 2, this.storageLength / 2, matrix);
+            
             // 根据库位列数更新
             for (let i = 0; i <= this.params.shelvesColumn; i++) {
-                const leftColumn03 = this._createColumn(-this.params.aisleInterval / 2 - this.storageWidth * depth, -this.storageLength / 2 + this.storageLength * i)
-                const leftColumn04 = this._createColumn(-this.params.aisleInterval / 2 - this.storageWidth - this.storageWidth * depth, -this.storageLength / 2 + this.storageLength * i)
-                this.parts.columns.add(leftColumn03, leftColumn04)
+                this._setInstanceMatrix(instancedColumnMesh, instanceId++, -this.params.aisleInterval / 2 - this.storageWidth * depth, this.shelvesHeight / 2, -this.storageLength / 2 + this.storageLength * i, matrix);
+                this._setInstanceMatrix(instancedColumnMesh, instanceId++, -this.params.aisleInterval / 2 - this.storageWidth - this.storageWidth * depth, this.shelvesHeight / 2, -this.storageLength / 2 + this.storageLength * i, matrix);
             }
         }
 
-        // ========== 右列立柱 ==========
+        // 右列立柱
         for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
-            const rightColumn01 = this._createColumn(this.params.aisleInterval / 2 + this.storageWidth * depth, this.storageLength / 2)
-            const rightColumn02 = this._createColumn(this.params.aisleInterval / 2 + this.storageWidth + this.storageWidth * depth, this.storageLength / 2)
-            this.parts.columns.add(rightColumn01, rightColumn02)
-
+            // 每层的两个立柱
+            this._setInstanceMatrix(instancedColumnMesh, instanceId++, this.params.aisleInterval / 2 + this.storageWidth * depth, this.shelvesHeight / 2, this.storageLength / 2, matrix);
+            this._setInstanceMatrix(instancedColumnMesh, instanceId++, this.params.aisleInterval / 2 + this.storageWidth + this.storageWidth * depth, this.shelvesHeight / 2, this.storageLength / 2, matrix);
+            
             // 根据库位列数更新
             for (let i = 0; i <= this.params.shelvesColumn; i++) {
-                const rightColumn03 = this._createColumn(this.params.aisleInterval / 2 + this.storageWidth * depth, -this.storageLength / 2 + this.storageLength * i)
-                const rightColumn04 = this._createColumn(this.params.aisleInterval / 2 + this.storageWidth + this.storageWidth * depth, -this.storageLength / 2 + this.storageLength * i)
-                this.parts.columns.add(rightColumn03, rightColumn04)
+                this._setInstanceMatrix(instancedColumnMesh, instanceId++, this.params.aisleInterval / 2 + this.storageWidth * depth, this.shelvesHeight / 2, -this.storageLength / 2 + this.storageLength * i, matrix);
+                this._setInstanceMatrix(instancedColumnMesh, instanceId++, this.params.aisleInterval / 2 + this.storageWidth + this.storageWidth * depth, this.shelvesHeight / 2, -this.storageLength / 2 + this.storageLength * i, matrix);
             }
         }
+        
+        // 标记实例矩阵需要更新
+        instancedColumnMesh.instanceMatrix.needsUpdate = true;
+        
+        this.parts.columns.add(instancedColumnMesh);
 
         // ========= 立柱支撑 =========
         const H = this.shelvesHeight;
@@ -110,97 +141,147 @@ export default class ASRSShelf extends BaseEquipment {
         const layers = Math.floor(H / h);
 
         this.parts.supportBars = new THREE.Group();
-        // this.parts.supportBars.name = 'supportBars';
-
+        
+        // 计算需要的支撑数量
+        let supportCount = 0;
+        for (let j = 1; j < layers; j++) {
+            for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
+                supportCount += 1; // 左列每个深度的一个支撑
+                supportCount += this.params.shelvesColumn + 1; // 左列根据库位列数的支撑
+                supportCount += 1; // 右列每个深度的一个支撑
+                supportCount += this.params.shelvesColumn + 1; // 右列根据库位列数的支撑
+            }
+        }
+        
+        // 初始化支撑几何体
+        const W = this.storageWidth;
+        const L = Math.sqrt(W ** 2 + h ** 2);
+        const supportGeometry = new THREE.BoxGeometry(L, this.supportLength, this.supportWidth);
+        
+        // 使用实例化网格渲染支撑，减少绘制调用
+        const instancedSupportMesh = new THREE.InstancedMesh(
+            supportGeometry,
+            this.shareMaterials.frame,
+            supportCount
+        );
+        
+        instanceId = 0;
+        const θ = Math.atan2(h, W);
+        
         for (let j = 1; j < layers; j++) {
             for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
                 // 左列立柱支撑
-                const leftSupport01 = this._createSupportBar(-(this.params.aisleInterval + this.storageWidth) / 2 - this.storageWidth * depth, j, this.storageLength / 2);
-                this.parts.supportBars.add(leftSupport01);
-                // 根据库位列数更新
+                this._setInstanceMatrixWithRotation(instancedSupportMesh, instanceId++, -(this.params.aisleInterval + this.storageWidth) / 2 - this.storageWidth * depth, h * j, this.storageLength / 2, (j % 2 === 0 ? -1 : 1) * θ, matrix);
+                
+                // 根据库位列数更新左列支撑
                 for (let i = 0; i <= this.params.shelvesColumn; i++) {
-                    const leftSupport02 = this._createSupportBar(-(this.params.aisleInterval + this.storageWidth) / 2 - this.storageWidth * depth, j, -this.storageLength / 2 + this.storageLength * i);
-                    this.parts.supportBars.add(leftSupport02);
+                    this._setInstanceMatrixWithRotation(instancedSupportMesh, instanceId++, -(this.params.aisleInterval + this.storageWidth) / 2 - this.storageWidth * depth, h * j, -this.storageLength / 2 + this.storageLength * i, (j % 2 === 0 ? -1 : 1) * θ, matrix);
                 }
 
                 // 右列立柱支撑
-                const rightSupport01 = this._createSupportBar((this.params.aisleInterval + this.storageWidth) / 2 + this.storageWidth * depth, j, this.storageLength / 2);
-                this.parts.supportBars.add(rightSupport01);
-                // 根据库位列数更新
+                this._setInstanceMatrixWithRotation(instancedSupportMesh, instanceId++, (this.params.aisleInterval + this.storageWidth) / 2 + this.storageWidth * depth, h * j, this.storageLength / 2, (j % 2 === 0 ? -1 : 1) * θ, matrix);
+                
+                // 根据库位列数更新右列支撑
                 for (let i = 0; i <= this.params.shelvesColumn; i++) {
-                    const rightSupport02 = this._createSupportBar((this.params.aisleInterval + this.storageWidth) / 2 + this.storageWidth * depth, j, -this.storageLength / 2 + this.storageLength * i);
-                    this.parts.supportBars.add(rightSupport02);
+                    this._setInstanceMatrixWithRotation(instancedSupportMesh, instanceId++, (this.params.aisleInterval + this.storageWidth) / 2 + this.storageWidth * depth, h * j, -this.storageLength / 2 + this.storageLength * i, (j % 2 === 0 ? -1 : 1) * θ, matrix);
+                }
+            }
+        }
+        
+        // 标记实例矩阵需要更新
+        instancedSupportMesh.instanceMatrix.needsUpdate = true;
+        
+        this.parts.supportBars.add(instancedSupportMesh);
+
+        // ========== 搁板 ==========
+        this.parts.shelf = new THREE.Group();
+        
+        // ========== 搁板--横梁 ==========
+        let crossbarNum = this.shelvesHeight / this.storageHeight;
+        
+        // 计算需要的横梁数量
+        const crossbarSectionCount = this.params.shelvesDepth * this.params.shelvesColumn * crossbarNum * 2; // 每个列号、每个层号、左右各一个横梁
+        const crossbarPerSection = 2; // 每个section有2个横梁
+        const totalCrossbarCount = crossbarSectionCount * crossbarPerSection;
+        
+        // 初始化横梁几何体
+        const crossbarGeometry = new THREE.BoxGeometry(this.crossbarWidth, this.crossbarHeight, this.storageLength);
+        
+        // 使用实例化网格渲染横梁，减少绘制调用
+        const instancedCrossbarMesh = new THREE.InstancedMesh(
+            crossbarGeometry,
+            this.shareMaterials.frame,
+            totalCrossbarCount
+        );
+        
+        instanceId = 0;
+        
+        // 根据库位深度更新
+        for (let depth = 1; depth <= this.params.shelvesDepth; depth++ ){
+            // 根据库位列数更新
+            for (let j = 0; j < this.params.shelvesColumn; j++) {
+                for (let i = 1; i <= crossbarNum; i++) {
+                    // 左侧横梁
+                    this._setInstanceMatrix(instancedCrossbarMesh, instanceId++, -(this.params.aisleInterval / 2 + this.storageWidth * depth), 2 + (i - 1) * this.storageHeight, this.storageLength * j, matrix);
+                    this._setInstanceMatrix(instancedCrossbarMesh, instanceId++, -this.params.aisleInterval / 2, 2 + (i - 1) * this.storageHeight, this.storageLength * j, matrix);
+                    
+                    // 右侧横梁
+                    this._setInstanceMatrix(instancedCrossbarMesh, instanceId++, this.params.aisleInterval / 2 + this.storageWidth * depth, 2 + (i - 1) * this.storageHeight, this.storageLength * j, matrix);
+                    this._setInstanceMatrix(instancedCrossbarMesh, instanceId++, this.params.aisleInterval / 2, 2 + (i - 1) * this.storageHeight, this.storageLength * j, matrix);
                 }
             }
         }
 
-        // ========== 搁板 ==========
-        this.parts.shelf = new THREE.Group();
-        // this.parts.shelf.name = 'shelf';
-
-        // ========== 搁板--横梁 ==========
-        const crossbars = new THREE.Group();
-        let crossbarNum = this.shelvesHeight / this.storageHeight;
-        // 根据库位列数更新
-        for (let j = 0; j < this.params.shelvesColumn; j++) {
-            for (let i = 1; i <= crossbarNum; i++) {
-                crossbars.add(this._createShelfSection(-(this.params.aisleInterval / 2 + this.storageWidth), -this.params.aisleInterval / 2, i, this.storageLength * j));
-                crossbars.add(this._createShelfSection(this.params.aisleInterval / 2 + this.storageWidth, this.params.aisleInterval / 2, i, this.storageLength * j));
-            }
-        }
-        this.parts.shelf.add(crossbars)
+        
+        // 标记实例矩阵需要更新
+        instancedCrossbarMesh.instanceMatrix.needsUpdate = true;
+        
+        this.parts.shelf.add(instancedCrossbarMesh);
         // ========== 搁板--搁挡 ==========
+        // 优化：使用实例化渲染搁挡
         const bracketGeometry = new THREE.BoxGeometry(this.storageWidth, this.crossbarWidth, this.crossbarWidth);
-        const bracketMaterial = new THREE.MeshPhongMaterial({
-            color: 0xc58a45,
-            specular: 0xffffff
-        });
-        const brackets = new THREE.Group();
+        
+        // 计算需要的搁挡数量
+        let totalBracketCount = 0;
         for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
-        // 根据库位深度更新
+            let bracketNum = (this.storageLength - 0.6) / (this.crossbarWidth + this.params.partitionSpace);
+            totalBracketCount += 2 * (this.params.shelvesColumn) * crossbarNum * (bracketNum + 1);
+        }
+        
+        // 使用实例化网格渲染搁挡，减少绘制调用
+        const instancedBracketMesh = new THREE.InstancedMesh(
+            bracketGeometry,
+            this.shareMaterials.frame,
+            totalBracketCount
+        );
+        
+        instanceId = 0;
+        
+        for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
+            // 根据库位深度更新
             let bracketNum = (this.storageLength - 0.6) / (this.crossbarWidth + this.params.partitionSpace);
             // 根据库位列数更新
             for (let k = 0; k < this.params.shelvesColumn; k++) {
                 for (let j = 1; j <= crossbarNum; j++) {
-                    const bracketRight = new THREE.Group();
-                    const bracketLeft = new THREE.Group();
                     for (let i = 0; i <= bracketNum; i++) {
                         // 右排搁挡
-                        const bracket01 = new THREE.Mesh(bracketGeometry, this.shareMaterials.frame);
-                        const x = (this.params.aisleInterval + this.storageWidth) / 2 + this.storageWidth * depth;
+                        const xRight = (this.params.aisleInterval + this.storageWidth) / 2 + this.storageWidth * depth;
                         const y = 2 + (j - 1) * this.storageHeight;
                         const z = -0.3 + this.storageLength / 2 - (this.crossbarWidth + this.params.partitionSpace) * i + this.storageLength * k;
-                        bracket01.position.set(x, y, z);
+                        this._setInstanceMatrix(instancedBracketMesh, instanceId++, xRight, y, z, matrix);
 
                         // 左排搁挡
-                        const bracket02 = bracket01.clone();
-                        bracket02.position.x = -(this.params.aisleInterval + this.storageWidth) / 2 - this.storageWidth * depth;
-
-                        bracketLeft.add(bracket02);
-                        bracketRight.add(bracket01);
+                        const xLeft = -(this.params.aisleInterval + this.storageWidth) / 2 - this.storageWidth * depth;
+                        this._setInstanceMatrix(instancedBracketMesh, instanceId++, xLeft, y, z, matrix);
                     }
-                    // 添加层列排信息到userData
-                    bracketRight.userData = {
-                        level: j,
-                        column: k + 1,
-                        row: 1,
-                        worldX: 0, // 初始化为0，后续会通过calculateWorldPositions更新
-                        worldY: 0,
-                        worldZ: 0
-                    };
-                    bracketLeft.userData = {
-                        level: j,
-                        column: k + 1,
-                        row: 2,
-                        worldX: 0, // 初始化为0，后续会通过calculateWorldPositions更新
-                        worldY: 0,
-                        worldZ: 0
-                    };
-                    brackets.add(bracketLeft, bracketRight);
                 }
             }
         }
-        this.parts.shelf.add(brackets);
+        
+        // 标记实例矩阵需要更新
+        instancedBracketMesh.instanceMatrix.needsUpdate = true;
+        
+        this.parts.shelf.add(instancedBracketMesh);
 
         // ========== 组装 ==========
         this.group.add(
@@ -231,8 +312,15 @@ export default class ASRSShelf extends BaseEquipment {
 
     // 创建单个立柱
     _createColumn(x, z) {
-        const geometry = new THREE.BoxGeometry(this.colomnWidth, this.shelvesHeight, this.colomnLength);
-        const column = new THREE.Mesh(geometry, this.shareMaterials.frame);
+        // 复用共享几何体，避免重复创建
+        let columnGeometry = this.shareGeometries.column;
+        // 如果共享几何体不存在或高度变化，重新创建
+        if (!columnGeometry || columnGeometry.parameters.height !== this.shelvesHeight) {
+            columnGeometry = new THREE.BoxGeometry(this.colomnWidth, this.shelvesHeight, this.colomnLength);
+            this.shareGeometries.column = columnGeometry;
+        }
+        
+        const column = new THREE.Mesh(columnGeometry, this.shareMaterials.frame);
         column.position.set(x, this.shelvesHeight / 2, z);
         return column;
     }
@@ -241,14 +329,21 @@ export default class ASRSShelf extends BaseEquipment {
     _createSupportBar(x, level, zPosition) {
         // 参数计算
         const W = this.storageWidth;
-        const H = this.shelvesHeight;
         const h = this.FloorHeight;// 标准层高0.8m
 
         // 计算单层参数
         const L = Math.sqrt(W ** 2 + h ** 2);
         const θ = Math.atan2(h, W);
-        const geometry = new THREE.BoxGeometry(L, this.supportLength, this.supportWidth);
-        const support = new THREE.Mesh(geometry, this.shareMaterials.frame);
+        
+        // 复用共享几何体，避免重复创建
+        let supportGeometry = this.shareGeometries.support;
+        // 如果共享几何体不存在或长度变化，重新创建
+        if (!supportGeometry || supportGeometry.parameters.width !== L) {
+            supportGeometry = new THREE.BoxGeometry(L, this.supportLength, this.supportWidth);
+            this.shareGeometries.support = supportGeometry;
+        }
+        
+        const support = new THREE.Mesh(supportGeometry, this.shareMaterials.frame);
         support.rotation.z = (level % 2 === 0 ? -1 : 1) * θ;
         support.position.set(x, h * level, zPosition);
         return support;
@@ -256,12 +351,15 @@ export default class ASRSShelf extends BaseEquipment {
 
     // 创建单个搁板段
     _createShelfSection(x1, x2, level, z) {
-        const crossbar = new THREE.Mesh(
-            new THREE.BoxGeometry(this.crossbarWidth, this.crossbarHeight, this.storageLength),
-            this.shareMaterials.frame
-        );
-
-        // const zOffset = depth * this.storageLength;
+        // 复用共享几何体，避免重复创建
+        let crossbarGeometry = this.shareGeometries.crossbar;
+        // 如果共享几何体不存在或长度变化，重新创建
+        if (!crossbarGeometry || crossbarGeometry.parameters.depth !== this.storageLength) {
+            crossbarGeometry = new THREE.BoxGeometry(this.crossbarWidth, this.crossbarHeight, this.storageLength);
+            this.shareGeometries.crossbar = crossbarGeometry;
+        }
+        
+        const crossbar = new THREE.Mesh(crossbarGeometry, this.shareMaterials.frame);
         crossbar.position.set(x1, 2 + (level - 1) * this.storageHeight, z);
 
         const crossbarPair = crossbar.clone();
@@ -334,7 +432,7 @@ export default class ASRSShelf extends BaseEquipment {
             this.preAisleInterval = this.params.aisleInterval;
         }
 
-        // 检查库位深度变化
+        // 检查库位列数变化
         if (this.params.shelvesColumn !== this.preShelvesColumn) {
             this._updateAllStructure();
             this.preShelvesColumn = this.params.shelvesColumn;
@@ -404,10 +502,39 @@ export default class ASRSShelf extends BaseEquipment {
 
     // 移除全部组件
     _removeAllComponents() {
-        this.group.remove(this.parts.columns);// 立柱
-        this.group.remove(this.parts.supportBars);// 立柱支撑
-        this.group.remove(this.parts.shelf);// 搁板
-        this._disposeGroup(this.group);
+        // 释放旧组件的资源
+        if (this.parts.columns) {
+            this._disposeGroup(this.parts.columns);
+            this.group.remove(this.parts.columns);
+            this.parts.columns = null;
+        }
+        
+        if (this.parts.supportBars) {
+            this._disposeGroup(this.parts.supportBars);
+            this.group.remove(this.parts.supportBars);
+            this.parts.supportBars = null;
+        }
+        
+        if (this.parts.shelf) {
+            this._disposeGroup(this.parts.shelf);
+            this.group.remove(this.parts.shelf);
+            this.parts.shelf = null;
+        }
+        
+        // 清空共享几何体，避免内存泄漏
+        if (this.shareGeometries) {
+            for (const key in this.shareGeometries) {
+                if (this.shareGeometries[key]) {
+                    this.shareGeometries[key].dispose();
+                }
+            }
+            this.shareGeometries = {};
+        }
+        
+        // 移除主group从场景
+        if (this.scene && this.group && this.scene.children.includes(this.group)) {
+            this.scene.remove(this.group);
+        }
     }
 
     // 初始化库位坐标
@@ -416,37 +543,42 @@ export default class ASRSShelf extends BaseEquipment {
         this.storagePositions = [];
 
         // 计算每个库位的坐标
-        for (let level = 0; level < this.storageLevel; level++) {
-            // 左排库位
-            for (let depth = 0; depth < this.params.shelvesColumn; depth++) {
-                const position = {
-                    x: -(this.params.aisleInterval / 2 + this.storageWidth / 2),
-                    y: 2 + level * this.storageHeight,
-                    z: this.storageLength * depth,
-                    level: level + 1, // 层号（从1开始）
-                    column: depth + 1, // 列号（从1开始）
-                    row: 2,
-                    side: 'right',     // 右侧货架
-                    status: 'empty',   // 初始状态为空
-                    containerId: null  // 初始容器编号为空
-                };
-                this.storagePositions.push(position);
-            }
+        for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
+            for (let level = 0; level < this.storageLevel; level++) {
+                // 左排库位
+                for (let column = 0; column < this.params.shelvesColumn; column++) {
+                    const position = {
+                        x: -(this.params.aisleInterval / 2 + this.storageWidth / 2 + this.storageWidth * depth) ,
+                        y: 2 + level * this.storageHeight,
+                        z: this.storageLength * column,
+                        level: level + 1, // 层号（从1开始）
+                        column: column + 1, // 列号（从1开始）
+                        depth: depth + 1, // 深度号（从1开始）
+                        row: 2,
+                        side: 'right',     // 右侧货架
+                        status: 'empty',   // 初始状态为空
+                        containerId: null  // 初始容器编号为空
+                    };
+                    this.storagePositions.push(position);
+                }
+          
 
-            // 右排库位
-            for (let depth = 0; depth < this.params.shelvesColumn; depth++) {
-                const position = {
-                    x: (this.params.aisleInterval / 2 + this.storageWidth / 2),
-                    y: 2 + level * this.storageHeight,
-                    z: this.storageLength * depth,
-                    level: level + 1, // 层号（从1开始）
-                    column: depth + 1, // 列号（从1开始）
-                    row: 1,
-                    side: 'left',    // 左侧货架
-                    status: 'empty',   // 初始状态为空
-                    containerId: null  // 初始容器编号为空
-                };
-                this.storagePositions.push(position);
+                // 右排库位
+                for (let column = 0; column < this.params.shelvesColumn; column++) {
+                    const position = {
+                        x: (this.params.aisleInterval / 2 + this.storageWidth / 2 + this.storageWidth * depth),
+                        y: 2 + level * this.storageHeight,
+                        z: this.storageLength * column,
+                        level: level + 1, // 层号（从1开始）
+                        column: column + 1, // 列号（从1开始）
+                        depth: depth + 1, // 深度号（从1开始）
+                        row: 1 ,
+                        side: 'left',    // 左侧货架
+                        status: 'empty',   // 初始状态为空
+                        containerId: null  // 初始容器编号为空
+                    };
+                    this.storagePositions.push(position);
+                }
             }
         }
 
@@ -458,7 +590,7 @@ export default class ASRSShelf extends BaseEquipment {
     }
 
     // 获取指定库位的坐标
-    getStoragePosition(level, column, side) {
+    getStoragePosition(level, column, side, depth) {
         // 确保参数有效性
         if (level < 1 || level > this.storageLevel ||
             column < 1 || column > this.params.shelvesColumn ||
@@ -467,17 +599,32 @@ export default class ASRSShelf extends BaseEquipment {
             return null;
         }
 
+        // 如果提供了深度参数，确保深度有效
+        if (depth !== undefined && depth !== null) {
+            if (depth < 1 || depth > this.params.shelvesDepth) {
+                console.warn('无效的深度参数');
+                return null;
+            }
+        }
+
         // 查找匹配的库位坐标
-        return this.storagePositions.find(pos =>
-            pos.level === level &&
-            pos.column === column &&
-            pos.side === side
-        ) || null;
+        return this.storagePositions.find(pos => {
+            let match = pos.level === level &&
+                        pos.column === column &&
+                        pos.side === side;
+            
+            // 如果提供了深度参数，则匹配深度
+            if (depth !== undefined && depth !== null) {
+                match = match && pos.depth === depth;
+            }
+            
+            return match;
+        }) || null;
     }
 
     // 更新库位状态
-    updateStorageStatus(level, column, side, status, containerId) {
-        const position = this.getStoragePosition(level, column, side);
+    updateStorageStatus(level, column, side, status, containerId, depth) {
+        const position = this.getStoragePosition(level, column, side, depth);
         if (position) {
             position.status = status;
             position.containerId = containerId;
@@ -536,23 +683,34 @@ export default class ASRSShelf extends BaseEquipment {
         });
     }
 
-    // 根据层列排获取库位世界坐标
-    getStorageWorldPosition(level, column, row) {
+    // 根据层列排深获取库位世界坐标
+    getStorageWorldPosition(level, column, row, depth) {
         // 确保库位坐标已初始化
         if (!this.storagePositions || this.storagePositions.length === 0) {
             this._initStoragePositions();
             this.calculateWorldPositions();
         }
 
-        // 根据层、列、排查找对应的库位位置
-        const position = this.storagePositions.find(pos =>
-            pos.level === level &&
-            pos.column === column &&
-            pos.row === row
-        );
+        // 根据层、列、排、深查找对应的库位位置
+        const position = this.storagePositions.find(pos => {
+            let match = pos.level === level &&
+                        pos.column === column &&
+                        pos.row === row;
+            
+            // 如果提供了深度参数，则匹配深度
+            if (depth !== undefined && depth !== null) {
+                match = match && pos.depth === depth;
+            }
+            
+            return match;
+        });
 
         if (!position) {
-            console.warn(`未找到对应的库位: 层${level}, 列${column}, 排${row}`);
+            if (depth !== undefined && depth !== null) {
+                console.warn(`未找到对应的库位: 层${level}, 列${column}, 排${row}, 深${depth}`);
+            } else {
+                console.warn(`未找到对应的库位: 层${level}, 列${column}, 排${row}`);
+            }
             return null;
         }
 
@@ -564,6 +722,7 @@ export default class ASRSShelf extends BaseEquipment {
             level: position.level,
             column: position.column,
             row: position.row,
+            depth: position.depth,
             side: position.side,
             status: position.status,
             containerId: position.containerId
@@ -578,12 +737,41 @@ export default class ASRSShelf extends BaseEquipment {
         return this.storagePositions;
     }
 
+    // 设置实例化网格的矩阵
+    _setInstanceMatrix(instancedMesh, instanceId, x, y, z, matrix) {
+        matrix.makeTranslation(x, y, z);
+        instancedMesh.setMatrixAt(instanceId, matrix);
+    }
+
+    // 设置带旋转的实例化网格矩阵
+    _setInstanceMatrixWithRotation(instancedMesh, instanceId, x, y, z, rotationZ, matrix) {
+        // 先创建平移矩阵
+        matrix.makeTranslation(x, y, z);
+        // 创建旋转矩阵并与平移矩阵相乘
+        const rotationMatrix = new THREE.Matrix4().makeRotationZ(rotationZ);
+        matrix.multiply(rotationMatrix);
+        instancedMesh.setMatrixAt(instanceId, matrix);
+    }
+
     // 安全释放组资源
     _disposeGroup(group) {
         group.traverse(child => {
             if (child.isMesh) {
-                child.geometry.dispose();
-                child.material.dispose();
+                if (child.geometry) {
+                    child.geometry.dispose();
+                }
+                // 不释放共享材质，只释放非共享材质
+                if (child.material && child.material !== this.shareMaterials.frame) {
+                    if (Array.isArray(child.material)) {
+                        child.material.forEach(mat => {
+                            if (mat !== this.shareMaterials.frame) {
+                                mat.dispose();
+                            }
+                        });
+                    } else {
+                        child.material.dispose();
+                    }
+                }
             }
         });
     }

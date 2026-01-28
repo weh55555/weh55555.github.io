@@ -28,15 +28,22 @@
                     <el-input v-model="InBoundlocation.column" style="width: 200px" placeholder="请输入列" />
                 </div>
                 <div class="form-item">
-                    <span class="form-label">排：</span>
-                    <el-input v-model="InBoundlocation.row" style="width: 200px" placeholder="请输入排" />
-                </div>
-                <div style="margin-top: 15px; display: flex; justify-content: flex-end;">
-                    <el-button @click="handleCancel('storage')">取消</el-button>
-                    <el-button type="primary" @click="handleConfirm('storage')">
-                        确定
-                    </el-button>
-                </div>
+                <span class="form-label">排：</span>
+                <el-input v-model="InBoundlocation.row" style="width: 200px" placeholder="请输入排" />
+            </div>
+            <div class="form-item">
+                <span class="form-label">观看视角：</span>
+                <el-radio-group v-model="viewMode">
+                    <el-radio label="orbit">轨道视角</el-radio>
+                    <el-radio label="follow">箱子第一视角</el-radio>
+                </el-radio-group>
+            </div>
+            <div style="margin-top: 15px; display: flex; justify-content: flex-end; gap: 10px;">
+                <el-button @click="handleCancel('storage')">取消</el-button>
+                <el-button type="primary" @click="handleConfirm('storage')">
+                    确定
+                </el-button>
+            </div>
             </div>
         </template>
     </el-dialog>
@@ -90,9 +97,45 @@
                         <el-option label="人工码垛区2" value="S06" />
                     </el-select>
                 </div>
-                <div style="margin-top: 15px; display: flex; justify-content: flex-end;">
+                <div class="form-item">
+                    <span class="form-label">观看视角：</span>
+                    <el-radio-group v-model="viewMode">
+                        <el-radio label="orbit">轨道视角</el-radio>
+                        <el-radio label="follow">箱子第一视角</el-radio>
+                    </el-radio-group>
+                </div>
+                <div style="margin-top: 15px; display: flex; justify-content: flex-end; gap: 10px;">
                     <el-button @click="handleCancel('outStorage')">取消</el-button>
                     <el-button type="primary" @click="handleConfirm('outStorage')">
+                        确定
+                    </el-button>
+                </div>
+            </div>
+        </template>
+    </el-dialog>
+
+    <!-- 随机占位弹出框 -->
+    <el-dialog v-model="localVisibleRandomOccupancy" title="随机占位" width="500" @close="handleDialogClose('randomOccupancy')" :close-on-click-modal="false">
+        <template #footer>
+            <div class="dialog-footer">
+                <div class="form-item">
+                    <span class="form-label">巷道编号：</span>
+                    <el-select v-model="randomOccupancyForm.aisleNos" style="width: 200px" placeholder="请选择巷道编号" multiple>
+                        <el-option
+                            v-for="option in shelfOptions"
+                            :key="option"
+                            :label="option"
+                            :value="option"
+                        />
+                    </el-select>
+                </div>
+                <div class="form-item">
+                    <span class="form-label">箱数量：</span>
+                    <el-input v-model="randomOccupancyForm.boxCount" style="width: 200px" placeholder="请输入箱数量" type="number" min="1" />
+                </div>
+                <div style="margin-top: 15px; display: flex; justify-content: flex-end; gap: 10px;">
+                    <el-button @click="handleCancel('randomOccupancy')">取消</el-button>
+                    <el-button type="primary" @click="handleRandomOccupancy">
                         确定
                     </el-button>
                 </div>
@@ -107,7 +150,6 @@ import { ref, defineProps, defineEmits, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getAllShelfKeys, getShelfById } from '@/three/manger/shelfManager'
 import { commandHandlers } from '@/three/webSocket/handlers'
-import { getDeviceById } from "@/three/manger/equipmentManager";
 
 // 定义属性
 const props = defineProps({
@@ -164,13 +206,56 @@ const shelfOptions = ref([])
 // 容器编号下拉选项
 const containerOptions = ref([])
 
+// 随机占位表单
+const randomOccupancyForm = ref({
+    aisleNos: [],
+    boxCount: 1
+})
+
+// 已生成的箱号集合，用于确保不重复
+const generatedContainerIds = new Set()
+
 // 定义事件
-const emit = defineEmits(['update:visible', 'confirm', 'cancel', 'animation-complete', 'animation-error'])
+const emit = defineEmits(['update:visible', 'confirm', 'cancel', 'animation-complete', 'animation-error', 'toggle-first-person-view'])
+
+// 切换到箱子第一视角
+const toggleFirstPersonView = (type) => {
+    let targetContainerId;
+    
+    if (type === 'storage') {
+        // 入库操作，使用当前生成的containerId
+        targetContainerId = containerId;
+    } else if (type === 'outStorage') {
+        // 出库操作，使用选择的containerId
+        targetContainerId = OutBoundlocation.value.containerId;
+        if (!targetContainerId) {
+            ElMessage.warning('请先选择要出库的容器编号！');
+            return;
+        }
+    }
+    
+    // 发出事件，通知父组件切换到第一视角
+    emit('toggle-first-person-view', {
+        type: type,
+        containerId: targetContainerId
+    });
+    
+    ElMessage.success(`已切换到箱子${targetContainerId}的第一视角！`);
+}
+
+// 使用对象存储不同localDestination对应的num值
+const numByDestination = {
+    'S01': 1,
+    'S02': 1,
+    'S03': 1,
+    'S04': 1
+};
 
 // 本地对话框可见性状态
 const localVisibleStorage = ref(props.visible.storage)
 const localVisibleOutStorage = ref(props.visible.outStorage)
 const localVisibleCargoGoods = ref(props.visible.cargoGoods)
+const localVisibleRandomOccupancy = ref(props.visible.randomOccupancy)
 
 // 容器编号计数器
 let containerCounter = 1
@@ -178,6 +263,9 @@ let containerCounter = 1
 let { newContainerId, newTaskId } = generateNewIds()
 let containerId = newContainerId
 let taskId = newTaskId
+
+// 观看视角选择
+const viewMode = ref('orbit') // 默认轨道视角
 
 // 组件加载时获取巷道编号选项
 onMounted(() => {
@@ -235,9 +323,10 @@ watch(
         localVisibleStorage.value = newVisible.storage
         localVisibleOutStorage.value = newVisible.outStorage
         localVisibleCargoGoods.value = newVisible.cargoGoods
+        localVisibleRandomOccupancy.value = newVisible.randomOccupancy
         
         // 当对话框打开时，更新巷道编号选项
-        if (newVisible.storage || newVisible.outStorage || newVisible.cargoGoods) {
+        if (newVisible.storage || newVisible.outStorage || newVisible.cargoGoods || newVisible.randomOccupancy) {
             shelfOptions.value = getAllShelfKeys()
         }
         
@@ -274,6 +363,13 @@ watch(
     }
 )
 
+watch(
+    localVisibleRandomOccupancy,
+    (newVal) => {
+        emit('update:visible', { ...props.visible, randomOccupancy: newVal })
+    }
+)
+
 function addValueToCargoGoods(key, value) {
      if (!localCargoGoods[key]) {
         localCargoGoods[key] = []; // 初始化数组
@@ -292,8 +388,8 @@ function generateNewIds() {
     const suffix = containerCounter.toString().padStart(2, '0')
     
     return {
-        newContainerId: dateStr + "0" + suffix,
-        newTaskId: dateStr + "1" + suffix
+        newContainerId: "1" + dateStr + "0" + suffix,
+        newTaskId: "1" + dateStr + "1" + suffix
     }
 }
 
@@ -379,9 +475,9 @@ async function executeStackerTask(task) {
         await timelineToPromise(gasp1)
 
         // 执行放货动画
-        const x = parseInt(shelf.disChargePosition.x)
-        const y = parseInt(shelf.disChargePosition.y)
-        const z = parseInt(shelf.disChargePosition.z)
+        const x = parseFloat(shelf.disChargePosition.x)
+        const y = parseFloat(shelf.disChargePosition.y)
+        const z = parseFloat(shelf.disChargePosition.z)
         const gasp2 = commandHandlers.release(stackerEquipmentId, x, y, 2, z)
         await timelineToPromise(gasp2)
 
@@ -434,12 +530,17 @@ async function executePostStackerOutTasks(task) {
     const gasp3 = commandHandlers.moveContainerHorizontal(localContainerId, realRoute?.allPoints, conveyor)
     await timelineToPromise(gasp3)
 
+    // 动画完成后发出事件
+    emit('animation-complete', 'outStorage', localContainerId)
+
     // 机械臂执行动作
     let equipmentId = null;
     if (localDestination === 'S04' || localDestination === 'S03') {
         equipmentId = 'R01';
     }else if (localDestination === 'S02' || localDestination === 'S01') {
         equipmentId = 'R02';
+    }else {
+        return;
     }
     // 使用localDestination对应的num值
     const currentNum = numByDestination[localDestination] || 1;
@@ -480,7 +581,7 @@ async function executeRoboticArmTask(task) {
     await timelineToPromise(gasp4)
 
     // 动画完成后发出事件
-    emit('animation-complete', 'outStorage', localContainerId)
+    // emit('animation-complete', 'outStorage', localContainerId)
 }
 
 // 入库动画方法
@@ -528,6 +629,15 @@ async function storageDialog() {
         // 第一步：执行添加容器动画（可并行）
         const gasp1 = commandHandlers.addContainer(containerType, localContainerId, localTaskId, realRoute?.allPoints[0])
         await timelineToPromise(gasp1)
+        
+        // 如果选择了箱子第一视角，在容器创建后自动切换
+        if (viewMode.value === 'follow') {
+            // 发出事件，通知父组件切换到第一视角
+            emit('toggle-first-person-view', {
+                type: 'storage',
+                containerId: localContainerId
+            });
+        }
 
         // 选出所有带有移栽的输送线
         const conveyor = Array.isArray(props.scene.children) ? props.scene.children.filter(child => child.name === 'rollerConveyor' && child.userData && child.userData.liftTransferFlag === true) : [];
@@ -558,13 +668,7 @@ async function storageDialog() {
         emit('animation-error', 'storage', error)
     }
 }
-// 使用对象存储不同localDestination对应的num值
-const numByDestination = {
-    'S01': 1,
-    'S02': 1,
-    'S03': 1,
-    'S04': 1
-};
+
 // 出库动画方法
 async function outStorageDialog() {
     try {
@@ -575,6 +679,15 @@ async function outStorageDialog() {
         const localLevel = OutBoundlocation.value.level;
         const localRow = OutBoundlocation.value.row;
         const localDestination = OutBoundlocation.value.destination;
+        
+        // 如果选择了箱子第一视角，在出库动画开始前切换
+        if (viewMode.value === 'follow') {
+            // 发出事件，通知父组件切换到第一视角
+            emit('toggle-first-person-view', {
+                type: 'outStorage',
+                containerId: localContainerId
+            });
+        }
 
         // 检验必要参数是否为空
         if (!localContainerId) {
@@ -800,6 +913,126 @@ const handleCancel = (type) => {
     }
 }
 
+// 生成不重复的箱号，格式为2开头，后跟7位随机数字
+function generateUniqueContainerId() {
+    let containerId;
+    do {
+        // 生成7位随机数字
+        const randomPart = Math.floor(1000000 + Math.random() * 9000000).toString();
+        // 组合成箱号
+        containerId = `2${randomPart}`;
+    } while (generatedContainerIds.has(containerId));
+    
+    // 将生成的箱号添加到集合中，确保不重复
+    generatedContainerIds.add(containerId);
+    return containerId;
+}
+
+// 已选择的库位集合，用于确保不重复选择同一个库位
+const selectedPositions = new Set();
+
+// 生成库位唯一标识
+function generatePositionKey(aisleNo, level, column, row, depth) {
+    return `${aisleNo}-${level}-${column}-${row}-${depth}`;
+}
+
+// 随机选择库位，确保库位状态不是 occupied 且未被当前操作选择
+function getRandomStoragePosition(aisleNo) {
+    const shelf = getShelfById(aisleNo);
+    if (!shelf || !shelf.storagePositions) {
+        return null;
+    }
+    
+    // 过滤出状态不是 occupied 且未被当前操作选择的库位
+    const availablePositions = shelf.storagePositions.filter(pos => {
+        const positionKey = generatePositionKey(aisleNo, pos.level, pos.column, pos.row, pos.depth);
+        return pos.status !== 'occupied' && !selectedPositions.has(positionKey);
+    });
+    
+    if (availablePositions.length === 0) {
+        // 没有可用库位
+        return null;
+    }
+    
+    // 随机选择一个可用库位
+    const randomIndex = Math.floor(Math.random() * availablePositions.length);
+    const selectedPosition = availablePositions[randomIndex];
+    
+    // 将选择的库位添加到集合中，确保不重复选择
+    const positionKey = generatePositionKey(aisleNo, selectedPosition.level, selectedPosition.column, selectedPosition.row, selectedPosition.depth);
+    selectedPositions.add(positionKey);
+    
+    return { 
+        level: selectedPosition.level, 
+        column: selectedPosition.column, 
+        row: selectedPosition.row, 
+        depth: selectedPosition.depth 
+    };
+}
+
+// 处理随机占位
+async function handleRandomOccupancy() {
+    try {
+        const { aisleNos, boxCount } = randomOccupancyForm.value;
+        
+        // 验证输入
+        if (!aisleNos || aisleNos.length === 0) {
+            ElMessage.error('请选择巷道编号！');
+            return;
+        }
+        
+        if (!boxCount || boxCount <= 0) {
+            ElMessage.error('请输入有效的箱数量！');
+            return;
+        }
+        
+        // 清空已生成的箱号集合和已选择的库位集合，确保每次操作都是独立的
+        generatedContainerIds.clear();
+        selectedPositions.clear();
+        
+        // 执行随机占位
+        for (let i = 0; i < boxCount; i++) {
+            // 随机选择一个巷道
+            const randomAisleIndex = Math.floor(Math.random() * aisleNos.length);
+            const aisleNo = aisleNos[randomAisleIndex];
+            
+            // 随机选择库位
+            const storagePosition = getRandomStoragePosition(aisleNo);
+            if (!storagePosition) {
+                // ElMessage.warning(`巷道${aisleNo}无法获取有效的库位信息，跳过此箱`);
+                continue;
+            }
+            
+            // 生成不重复的箱号
+            const containerId = generateUniqueContainerId();
+            
+            // 生成任务号
+            const taskId = `T${Date.now()}${i}`;
+            
+            // 调用OCCUPANCY方法
+            commandHandlers.executeCommand({
+                data: {
+                    aisleNo,
+                    containerId,
+                    taskId,
+                    containerType: 'carton',
+                    ...storagePosition
+                },
+                taskType: "OCCUPANCY"
+            });
+        }
+        
+        ElMessage.success(`成功完成${boxCount}个随机占位操作！`);
+        localVisibleRandomOccupancy.value = false;
+    } catch (error) {
+        console.error('随机占位操作失败:', error);
+        ElMessage.error('随机占位操作失败，请重试！');
+    } finally {
+        // 清空已选择的库位集合
+        selectedPositions.clear();
+    }
+}
+
 // 处理对话框关闭事件（包括右上角关闭按钮）
 const handleDialogClose = (type) => {
     // 由于已经有watch监听本地状态变化，这里只需要更新本地状态即可
@@ -809,6 +1042,8 @@ const handleDialogClose = (type) => {
         localVisibleOutStorage.value = false
     } else if (type === 'cargoGoods') {
         localVisibleCargoGoods.value = false
+    } else if (type === 'randomOccupancy') {
+        localVisibleRandomOccupancy.value = false
     }
 }
 </script>

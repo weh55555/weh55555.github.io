@@ -75,6 +75,65 @@ export default class StackerMachine extends BaseEquipment {
         this.prePlatformLength = this.platformLength;// 检测载货台长度变化
         this.prePlatformWidth = this.platformWidth;// 检测载货台宽度变化
         this.preStackerAngle = this.stackerAngle;// 用于检测堆垛机整体在Y轴角度的变化
+        
+        // 堆垛机物理参数
+        this.physicalParams = {
+            MAX_LIFT_SPEED: 2.0,        // 最大升降速度 (m/s)
+            MAX_ARM_SPEED: 1.5,         // 最大伸叉速度 (m/s)
+            MAX_MOVE_SPEED: 3.0,        // 最大移动速度 (m/s)
+            ACCELERATION: 0.5,          // 加速度 (m/s²)
+            DECCELERATION: 0.8,         // 减速度 (m/s²)
+            SMOOTHING_FACTOR: 0.2       // 平滑因子，用于状态过滤
+        };
+        
+        // 状态历史记录，用于平滑插值
+        this.statusHistory = {
+            liftHeight: [],
+            armPosition: [],
+            stackerPosition: [],
+            forkExtensionLength: [],
+            platformLiftHeight: []
+        };
+        
+        // 最大历史记录长度
+        this.MAX_HISTORY_LENGTH = 3;
+        
+        // 当前动画
+        this.currentAnimation = null;
+        
+        // 实时模式标志
+        this.isRealTimeMode = false;
+        
+        // 实时状态
+        this.realTimeStatus = {
+            liftHeight: 0,
+            armPosition: 0,
+            stackerPosition: 0,
+            forkExtensionLength: 0,
+            platformLiftHeight: 0,
+            status: 'idle',
+            currentAction: null,  // 当前正在执行的动作
+            targetAction: null,   // 目标动作
+            actionParams: {}      // 动作参数
+        };
+        
+        // 动作序列映射表：当前动作 -> 后续动作序列
+        this.actionSequenceMap = {
+            'move': ['lift_down', 'extend', 'lift_up', 'retract'],
+            'lift_down': ['extend', 'lift_up', 'retract'],
+            'extend': ['lift_up', 'retract'],
+            'lift_up': ['retract'],
+            'retract': []
+        };
+        
+        // 动作与方法映射表
+        this.actionMethodMap = {
+            'move': this.gsapMoveTo,
+            'lift_down': this.gsapLiftPlatform,
+            'lift_up': this.gsapLiftPlatform,
+            'extend': this.gsapExtendFork,
+            'retract': this.gsapExtendFork
+        };
 
         // 预定义共享几何体
         this.shareGeometies = {
@@ -604,6 +663,23 @@ export default class StackerMachine extends BaseEquipment {
         box.position.set(this.platformWidth / 4, this.forkHeight + 0.3, 0);
 
         this._currentBox = box;
+        
+        // 更新跟随对象引用，确保相机继续跟随容器
+        if (typeof window !== 'undefined' && window.utils) {
+            const utils = window.utils;
+            if (utils.currentViewMode === 'follow' && utils.followingObject === box) {
+                // 容器仍然是跟随对象，不需要重新设置
+                const containerId = box.containerId || box.equipmentId || '未知';
+                console.log(`堆垛机吸附容器${containerId}，相机继续跟随`);
+            }
+        }
+        
+        // 通知全局跟随系统容器被吸附
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('box-attached', { 
+                detail: { box: box, stacker: this } 
+            }));
+        }
 
         return box;
     }
@@ -764,15 +840,32 @@ export default class StackerMachine extends BaseEquipment {
         this._currentBox = null;
         delete box.userData.originalParent;
         delete box.userData.originalQuaternion;
+        
+        // 通知全局跟随系统容器被释放
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('box-released', { 
+                detail: { box: box, stacker: this } 
+            }));
+        }
 
         return box;
     }
 
-    // 使用 GSAP 移动堆垛机
-    gsapMoveTo(targetX, duration = 1, ease = "power1.inOut") {
+    // 使用 GSAP 移动堆垛机，根据距离动态计算持续时间
+    gsapMoveTo(targetX, durationFactor = 0.5, ease = "power1.inOut") {
+        // 计算移动距离
+        const distance = Math.abs(targetX - this.positionX);
+        
+        // 设置基础速度：每单位距离需要的时间（秒）
+        const baseSpeed = 0.07; // 每移动1单位距离需要0.1秒（更快）
+        
+        // 计算实际持续时间，确保有最小和最大限制
+        let actualDuration = distance * baseSpeed * durationFactor;
+        actualDuration = Math.max(0.3, Math.min(actualDuration, 3)); // 限制在0.3-3秒之间
+        
         return gsap.to(this, {
             positionX: targetX,
-            duration: duration,
+            duration: actualDuration,
             ease: ease,
             onUpdate: this._onMoving.bind(this),
             onComplete: this._onMoveComplete.bind(this)
@@ -790,11 +883,21 @@ export default class StackerMachine extends BaseEquipment {
         });
     }
 
-    // 使用 GSAP 升降载货台
-    gsapLiftPlatform(targetHeight, duration = 1, ease = "power2.inOut") {
+    // 使用 GSAP 升降载货台，根据距离动态计算持续时间
+    gsapLiftPlatform(targetHeight, durationFactor = 0.5, ease = "power2.inOut") {
+        // 计算升降距离
+        const distance = Math.abs(targetHeight - this.platformHeightPos);
+        
+        // 设置基础速度：每单位距离需要的时间（秒）
+        const baseSpeed = 0.12; // 每升降1单位距离需要0.12秒（更快）
+        
+        // 计算实际持续时间，确保有最小和最大限制
+        let actualDuration = distance * baseSpeed * durationFactor;
+        actualDuration = Math.max(0.3, Math.min(actualDuration, 2.5)); // 限制在0.3-2.5秒之间
+        
         return gsap.to(this, {
             platformHeightPos: targetHeight,
-            duration: duration,
+            duration: actualDuration,
             ease: ease,
             onUpdate: this._onLifting.bind(this),
             onComplete: this._onLiftComplete.bind(this)
@@ -890,6 +993,421 @@ export default class StackerMachine extends BaseEquipment {
         const line = new THREE.Line(geometry, material);
         this.scene.add(line);
         return line; // 保存引用，以便后续移除
+    }
+    
+    // 应用移动平均滤波，减少数据噪声
+    applyMovingAverage(status) {
+        // 更新历史记录
+        Object.keys(status).forEach(key => {
+            if (this.statusHistory[key]) {
+                this.statusHistory[key].push(status[key]);
+                if (this.statusHistory[key].length > this.MAX_HISTORY_LENGTH) {
+                    this.statusHistory[key].shift();
+                }
+            }
+        });
+        
+        // 计算移动平均值
+        const filteredStatus = { ...status };
+        Object.keys(this.statusHistory).forEach(key => {
+            if (this.statusHistory[key].length > 1) {
+                const sum = this.statusHistory[key].reduce((a, b) => a + b, 0);
+                filteredStatus[key] = sum / this.statusHistory[key].length;
+            }
+        });
+        
+        return filteredStatus;
+    }
+    
+    // 计算基于物理约束的动画持续时间
+    calculatePhysicsBasedDuration(targetStatus) {
+        // 计算各状态的差值
+        const deltaFork = Math.abs(targetStatus.forkExtensionLength - this.forkExtensionLength);
+        const deltaPlatform = Math.abs(targetStatus.platformLiftHeight - this.platformLiftHeight);
+        const deltaPosition = Math.abs(targetStatus.stackerPosition - this.stackerGroup.position.x);
+        
+        // 根据物理参数计算所需时间
+        const forkTime = deltaFork / this.physicalParams.MAX_ARM_SPEED;
+        const platformTime = deltaPlatform / this.physicalParams.MAX_LIFT_SPEED;
+        const positionTime = deltaPosition / this.physicalParams.MAX_MOVE_SPEED;
+        
+        // 取最大时间作为动画持续时间，确保所有动作同步完成
+        return Math.max(forkTime, platformTime, positionTime, 0.3); // 最少0.3秒，避免动画过快
+    }
+    
+    // 复用现有动画，避免频繁创建新动画
+    reuseOrCreateAnimation(targetParams, duration) {
+        // 如果当前有动画正在运行，更新其目标值
+        if (this.currentAnimation) {
+            // 更新现有动画的目标值
+            gsap.to(this, {
+                duration: duration,
+                ...targetParams,
+                onUpdate: () => this.update(),
+                ease: "power2.out",
+                overwrite: "auto"
+            });
+        } else {
+            // 创建新动画
+            const timeline = gsap.timeline();
+            timeline.to(this, {
+                duration: duration,
+                ...targetParams,
+                onUpdate: () => this.update(),
+                ease: "power2.out"
+            });
+            this.currentAnimation = timeline;
+        }
+    }
+    
+    // 根据当前动作获取后续动作序列
+    getNextActions(currentAction) {
+        return this.actionSequenceMap[currentAction] || [];
+    }
+    
+    // 动态执行后续动画
+    executeNextActions(currentAction, params) {
+        const nextActions = this.getNextActions(currentAction);
+        const mainTimeline = gsap.timeline();
+        
+        // 根据后续动作序列创建动画
+        nextActions.forEach((action, index) => {
+            // 设置动作参数
+            let actionParams = {};
+            let duration = params.duration || 1;
+            
+            // 根据动作类型设置不同的参数
+            switch (action) {
+                case 'lift_down':
+                    actionParams = [
+                        params.targetLiftHeight - this.platformHeight / 2, // 目标高度
+                        duration * 0.8, // 持续时间
+                        "power2.inOut" // 缓动函数
+                    ];
+                    break;
+                case 'extend':
+                    actionParams = [
+                        params.targetArmPosition, // 目标伸叉位置
+                        duration * 0.8,
+                        "power2.inOut"
+                    ];
+                    break;
+                case 'lift_up':
+                    actionParams = [
+                        params.targetLiftHeight + 0.5, // 目标高度（升起一点）
+                        duration * 0.8,
+                        "power2.inOut"
+                    ];
+                    break;
+                case 'retract':
+                    actionParams = [
+                        0, // 缩回货叉
+                        duration * 0.8,
+                        "power2.inOut"
+                    ];
+                    break;
+            }
+            
+            // 添加动作到时间线
+            if (this.actionMethodMap[action]) {
+                mainTimeline.add(
+                    this.actionMethodMap[action].call(this, ...actionParams),
+                    `+=0.2`
+                );
+            }
+        });
+        
+        return mainTimeline;
+    }
+    
+    // 更新实时状态，综合使用平滑插值、状态过滤和动画复用
+    updateRealTimeStatus(status, callback = null) {
+        this.isRealTimeMode = true;
+        
+        // 应用移动平均滤波，减少噪声
+        const filteredStatus = this.applyMovingAverage(status);
+        
+        // 更新实时状态
+        this.realTimeStatus = { ...this.realTimeStatus, ...filteredStatus };
+        
+        // 计算物理约束下的动画持续时间
+        const duration = this.calculatePhysicsBasedDuration(filteredStatus);
+        
+        // 复用或创建动画
+        this.reuseOrCreateAnimation({
+            forkExtensionLength: filteredStatus.forkExtensionLength,
+            platformLiftHeight: filteredStatus.platformLiftHeight
+        }, duration);
+        
+        // 更新堆垛机位置
+        gsap.to(this.stackerGroup.position, {
+            duration: duration,
+            x: filteredStatus.stackerPosition,
+            ease: "power2.out",
+            overwrite: "auto",
+            onComplete: () => {
+                // 如果提供了回调，在动画完成后执行
+                if (callback) {
+                    callback();
+                }
+            }
+        });
+        
+        // 如果WCS指定了当前动作，执行后续动画
+        if (filteredStatus.currentAction) {
+            // 设置当前动作
+            this.realTimeStatus.currentAction = filteredStatus.currentAction;
+            
+            // 3秒后执行后续动画，确保当前状态已经稳定
+            setTimeout(() => {
+                // 执行后续动作
+                const nextTimeline = this.executeNextActions(filteredStatus.currentAction, {
+                    targetLiftHeight: filteredStatus.platformLiftHeight,
+                    targetArmPosition: filteredStatus.forkExtensionLength,
+                    duration: duration
+                });
+                this.currentAnimation = nextTimeline;
+                console.log(`执行后续动作: ${filteredStatus.currentAction} -> ${this.getNextActions(filteredStatus.currentAction).join(', ')}`);
+            }, 3000);
+        }
+    }
+    
+    // 退出实时模式，返回动画模式
+    exitRealTimeMode() {
+        this.isRealTimeMode = false;
+        this.currentAnimation = null;
+    }
+    
+    // 执行WCS任务，先更新到当前状态，然后执行动画
+    executeWCSTask(task) {
+        // 任务结构示例：
+        // {
+        //     taskType: 'pickup' or 'place' or 'inbound' or 'outbound',
+        //     currentStatus: {
+        //         stackerPosition: x,        // 堆垛机当前位置
+        //         platformLiftHeight: y,      // 载货台当前高度
+        //         forkExtensionLength: z,     // 货叉当前伸出长度
+        //         isLoaded: true/false        // 是否载货
+        //     },
+        //     targetParams: {
+        //         // 取货参数
+        //         pickupParams: {
+        //             worldX: x,              // 取货X坐标
+        //             worldHeight: y,         // 取货高度
+        //             worldZ: z,              // 取货Z坐标
+        //             row: 1,                 // 取货排数
+        //             box: boxObject          // 箱子对象
+        //         },
+        //         // 放货参数
+        //         placeParams: {
+        //             worldX: x,              // 放货X坐标
+        //             worldHeight: y,         // 放货高度
+        //             worldZ: z,              // 放货Z坐标
+        //             row: 2                  // 放货排数
+        //         }
+        //     },
+        //     baseDuration: 1              // 基础动画持续时间
+        // }
+        
+        const { taskType, currentStatus, targetParams, baseDuration = 1 } = task;
+        
+        // 1. 先退出实时模式，确保可以执行动画
+        this.exitRealTimeMode();
+        
+        // 2. 创建一个过渡时间线，将堆垛机平滑过渡到当前状态
+        const transitionTimeline = gsap.timeline();
+        
+        // 计算状态差异
+        const deltaPosition = Math.abs(currentStatus.stackerPosition - this.stackerGroup.position.x);
+        const deltaPlatform = Math.abs(currentStatus.platformLiftHeight - this.platformHeightPos);
+        const deltaFork = Math.abs(currentStatus.forkExtensionLength - this.forkExtensionLength);
+        
+        // 计算过渡时间（根据物理参数）
+        const positionTime = deltaPosition / this.physicalParams.MAX_MOVE_SPEED;
+        const platformTime = deltaPlatform / this.physicalParams.MAX_LIFT_SPEED;
+        const forkTime = deltaFork / this.physicalParams.MAX_ARM_SPEED;
+        const transitionDuration = Math.max(positionTime, platformTime, forkTime, 0.3);
+        
+        // 添加过渡动画
+        transitionTimeline.to(this.stackerGroup.position, {
+            duration: transitionDuration,
+            x: currentStatus.stackerPosition,
+            ease: "power2.out",
+            onUpdate: () => this.update()
+        });
+        
+        transitionTimeline.to(this, {
+            duration: transitionDuration,
+            platformHeightPos: currentStatus.platformLiftHeight,
+            forkExtension: currentStatus.forkExtensionLength,
+            ease: "power2.out",
+            onUpdate: () => this.update()
+        }, 0); // 与位置动画同时开始
+        
+        // 3. 过渡完成后执行任务动画
+        transitionTimeline.add(() => {
+            // 更新内部状态，确保与实际位置一致
+            this.forkExtensionLength = currentStatus.forkExtensionLength;
+            this.platformLiftHeight = currentStatus.platformLiftHeight;
+            
+            // 根据任务类型执行相应动画
+            let taskTimeline;
+            
+            // 连贯任务处理（入库/出库）
+            if (taskType === 'inbound') {
+                // 入库任务：取料位取货 + 货架放货
+                const { pickupParams, placeParams } = targetParams;
+                
+                // 创建连贯时间线
+                taskTimeline = gsap.timeline();
+                
+                // 根据isLoaded状态决定是否执行取货动画
+                if (!currentStatus.isLoaded) {
+                    // 1. 执行取货动画
+                    const pickupAnim = this.gsapPickupFrom(
+                        pickupParams.worldX,
+                        pickupParams.worldHeight,
+                        pickupParams.box,
+                        pickupParams.row || 1,
+                        pickupParams.worldZ || 0,
+                        baseDuration
+                    );
+                    
+                    // 2. 执行放货动画
+                    const placeAnim = this.gsapPlaceTo(
+                        placeParams.row || 1,
+                        placeParams.worldX,
+                        placeParams.worldHeight,
+                        placeParams.worldZ || 0,
+                        baseDuration
+                    );
+                    
+                    taskTimeline.add(pickupAnim);
+                    taskTimeline.add(placeAnim, "+=0.3"); // 取货完成后稍作停顿，然后执行放货
+                } else {
+                    // 已经取到货，直接执行放货动画
+                    // 但需要确保容器已经被吸附到货叉上
+                    taskTimeline.add(() => {
+                        // 检查容器是否已经被吸附
+                        if (!this._currentBox && pickupParams.box) {
+                            // 吸附容器到货叉上
+                            this.attachBox(pickupParams.box);
+                            console.log("已吸附容器到货叉上");
+                        }
+                    }, 0);
+                    
+                    // 执行放货动画
+                    const placeAnim = this.gsapPlaceTo(
+                        placeParams.row || 1,
+                        placeParams.worldX,
+                        placeParams.worldHeight,
+                        placeParams.worldZ || 0,
+                        baseDuration
+                    );
+                    taskTimeline.add(placeAnim, "+=0.1");
+                }
+                
+                console.log(`执行入库任务: ${currentStatus.isLoaded ? '直接放货' : '取料位取货 -> 货架放货'}`);
+                
+            } else if (taskType === 'outbound') {
+                // 出库任务：货架取货 + 放料位放货
+                const { pickupParams, placeParams } = targetParams;
+                
+                // 创建连贯时间线
+                taskTimeline = gsap.timeline();
+                
+                // 根据isLoaded状态决定是否执行取货动画
+                if (!currentStatus.isLoaded) {
+                    // 1. 执行取货动画
+                    const pickupAnim = this.gsapPickupFrom(
+                        pickupParams.worldX,
+                        pickupParams.worldHeight,
+                        pickupParams.box,
+                        pickupParams.row || 1,
+                        pickupParams.worldZ || 0,
+                        baseDuration
+                    );
+                    
+                    // 2. 执行放货动画
+                    const placeAnim = this.gsapPlaceTo(
+                        placeParams.row || 1,
+                        placeParams.worldX,
+                        placeParams.worldHeight,
+                        placeParams.worldZ || 0,
+                        baseDuration
+                    );
+                    
+                    // 将两个动画添加到连贯时间线
+                    taskTimeline.add(pickupAnim);
+                    taskTimeline.add(placeAnim, "+=0.3"); // 取货完成后稍作停顿，然后执行放货
+                } else {
+                    // 已经取到货，直接执行放货动画
+                    // 但需要确保容器已经被吸附到货叉上
+                    taskTimeline.add(() => {
+                        // 检查容器是否已经被吸附
+                        if (!this._currentBox && pickupParams.box) {
+                            // 吸附容器到货叉上
+                            this.attachBox(pickupParams.box);
+                            console.log("已吸附容器到货叉上");
+                        }
+                    }, 0);
+                    
+                    // 执行放货动画
+                    const placeAnim = this.gsapPlaceTo(
+                        placeParams.row || 1,
+                        placeParams.worldX,
+                        placeParams.worldHeight,
+                        placeParams.worldZ || 0,
+                        baseDuration
+                    );
+                    taskTimeline.add(placeAnim, "+=0.1");
+                }
+                
+                console.log(`执行出库任务: ${currentStatus.isLoaded ? '直接放货' : '货架取货 -> 放料位放货'}`);
+                
+            } else if (taskType === 'pickup') {
+                // 单个取货任务
+                taskTimeline = this.gsapPickupFrom(
+                    targetParams.worldX,
+                    targetParams.worldHeight,
+                    targetParams.box,
+                    targetParams.row || 1,
+                    targetParams.worldZ || 0,
+                    baseDuration
+                );
+                
+                console.log("执行单个取货任务");
+                
+            } else if (taskType === 'place') {
+                // 单个放货任务
+                taskTimeline = this.gsapPlaceTo(
+                    targetParams.row || 1,
+                    targetParams.worldX,
+                    targetParams.worldHeight,
+                    targetParams.worldZ || 0,
+                    baseDuration
+                );
+                
+                console.log("执行单个放货任务");
+            }
+            
+            // 保存当前动画，以便后续控制
+            if (taskTimeline) {
+                this.currentAnimation = taskTimeline;
+                
+                // 动画完成后重置状态
+                taskTimeline.eventCallback('onComplete', () => {
+                    this.currentAnimation = null;
+                    console.log("任务动画执行完成");
+                });
+            }
+        }, `+=0.1`); // 短暂延迟后执行任务动画
+        
+        // 保存过渡动画，以便后续控制
+        this.currentAnimation = transitionTimeline;
+        
+        console.log(`开始执行任务: ${taskType}`);
+        return transitionTimeline;
     }
 }
 

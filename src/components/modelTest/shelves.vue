@@ -8,13 +8,11 @@
 <script setup>
 import { onMounted } from 'vue';
 import * as THREE from "three";
-import singleDeepShelf from "../three/equipment/singleDeepShelf";
-import doubleDeepShelf from "../three/equipment/ASRSShelf";
-import SceneGUI from '../three/ScenGUI';
+import doubleDeepShelf from "../../three/equipment/ASRSShelf";
 import camera from "@/three/camera";
-import Renderer from "../three/renderer";
+import Renderer from "../../three/renderer";
 import Utils from "@/three/utils";
-import scene from "../three/scene";
+import scene from "../../three/scene";
 
 onMounted(() => {
     const renderer = new Renderer(scene, camera, 10);

@@ -7,19 +7,19 @@
         <div v-if="savedRoutes.length > 0">
           <!-- 只显示主线 -->
           <div v-for="(mainRoute, mainIndex) in mainRoutes" :key="mainIndex" class="route-item main-route"
-            :class="{ active: currentRouteIndex === mainIndex }">
+            :class="{ active: currentRouteIndex === savedRoutes.findIndex(r => r.name === mainRoute.name && r.type === 'main') }">
             <div class="route-info-container">
               <div class="route-info" @click="toggleBranch(mainIndex)">
                 <span class="branch-toggle">{{ expandedBranches[mainIndex] ? '▼' : '▶' }}</span>
                 <span class="route-name">{{ mainRoute.name }}</span>
               </div>
               <div class="route-actions">
-                <el-color-picker v-model="mainRoute.color" @change="updateRouteColor(mainIndex, mainRoute.color)" size="small"
+                <el-color-picker v-model="mainRoute.color" @change="updateRouteColor(savedRoutes.findIndex(r => r.name === mainRoute.name && r.type === 'main'), mainRoute.color)" size="small"
                   title="修改路线颜色" />
-                <button @click="selectRoute(mainIndex)" class="select-btn" v-if="currentRouteIndex !== mainIndex" title="编辑此路线">
+                <button @click="selectRoute(savedRoutes.findIndex(r => r.name === mainRoute.name && r.type === 'main'))" class="select-btn" v-if="currentRouteIndex !== savedRoutes.findIndex(r => r.name === mainRoute.name && r.type === 'main')" title="编辑此路线">
                   选择
                 </button>
-                <button @click="deleteRoute(mainIndex)" class="delete-btn" title="删除此路线">
+                <button @click="deleteRoute(savedRoutes.findIndex(r => r.name === mainRoute.name && r.type === 'main'))" class="delete-btn" title="删除此路线">
                   删除
                 </button>
               </div>
@@ -50,10 +50,37 @@
         <div class="empty-records" v-else>暂无路线</div>
       </div>
     </div>
-    <button v-if="!isRouteMarking" @click="startRouteMarking" class="control-btn start-btn">
-      开始路线标注
-    </button>
-    <div v-if="isRouteMarking" class="marking-controls">
+    <!-- 路线标注控制 -->
+    <div v-if="!isRouteMarking && !isLightElectricMarking">
+      <button @click="startRouteMarking" class="control-btn start-btn">
+        开始路线标注
+      </button>
+      <button @click="toggleLightElectricMarking" class="control-btn light-electric-btn" :disabled="currentRouteIndex === -1">
+        开始光电标注
+      </button>
+    </div>
+    
+    <!-- 光电标注模式 -->
+    <div v-if="isLightElectricMarking" class="marking-controls">
+      <button @click="undoLastLightElectric" class="control-btn undo-btn" :disabled="lightElectrics.length === 0">
+        撤销上一点
+      </button>
+      <button @click="showLightElectricIdDialog = true" class="control-btn edit-btn" :disabled="lightElectrics.length === 0">
+        修改光电ID
+      </button>
+      <button @click="saveLightElectric" class="control-btn save-btn">
+        保存所有光电
+      </button>
+      <button @click="toggleLightElectricMarking" class="control-btn cancel-btn">
+        退出光电标注
+      </button>
+    </div>
+    <div class="route-info" v-if="isLightElectricMarking">
+      <div>已标注光电数量: {{ lightElectrics.length }}</div>
+    </div>
+    
+    <!-- 路线标注模式 -->
+    <div v-if="isRouteMarking && !isLightElectricMarking" class="marking-controls">
       <div class="route-type-selector">
         <label>
           <input type="radio" v-model="routeType" value="main" /> 主线
@@ -62,28 +89,58 @@
           <input type="radio" v-model="routeType" value="branch" /> 支线
         </label>
       </div>
-      <button @click="createNewRoute" class="control-btn create-btn">
-        新建路线
-      </button>
-      <button @click="undoLastPoint" class="control-btn undo-btn" :disabled="routePoints.length === 0">
-        撤销上一点
-      </button>
-      <button @click="clearRoute" class="control-btn clear-btn">
-        清除路线
-      </button>
-      <button @click="finishRoute" class="control-btn save-btn ">
-        完成路线
-      </button>
-      <button @click="saveAllRoute" class="control-btn finish-btn ">
-        保存所有路线
-      </button>
-      <button @click="cancelRouteMarking" class="control-btn cancel-btn">
-        退出标注
-      </button>
+      <div class="button-row">
+        <button @click="createNewRoute" class="control-btn create-btn">
+          新建路线
+        </button>
+        <button @click="undoLastPoint" class="control-btn undo-btn" :disabled="routePoints.length === 0">
+          撤销上一点
+        </button>
+      </div>
+      <div class="button-row">
+        <button @click="clearRoute" class="control-btn clear-btn">
+          清除路线
+        </button>
+        <button @click="finishRoute" class="control-btn save-btn ">
+          完成路线
+        </button>
+      </div>
+      <div class="button-row">
+        <button @click="saveAllRoute" class="control-btn finish-btn ">
+          保存所有路线
+        </button>
+        <button @click="cancelRouteMarking" class="control-btn cancel-btn">
+          退出标注
+        </button>
+      </div>
     </div>
-    <div class="route-info" v-if="routePoints.length > 0">
+    <div class="route-info route-info-main" v-if="routePoints.length > 0">
       <div>已标注点: {{ routePoints.length }}</div>
       <div>路线长度: {{ routeLength.toFixed(2) }} 单位</div>
+      <div class="route-points-details">
+        <h5>标注点详情</h5>
+        <div class="point-item" v-for="(point, index) in routePoints" :key="index" :class="{ selected: selectedPointIndex === index }">
+          <div class="point-header">
+            <span class="point-index" @click="selectPoint(index)">点 {{ index + 1 }}</span>
+            <span class="point-uuid" v-if="point.uuid">UUID: {{ point.uuid }}</span>
+            <span class="point-no-uuid" v-else>无UUID</span>
+          </div>
+          <div class="point-buttons" v-if="isRouteMarking && selectedPointIndex === index">
+            <button class="delete-uuid-btn" v-if="point.uuid" @click.stop="deletePointUuid(index)" title="删除此UUID">
+              删除UUID
+            </button>
+            <button class="modify-point-btn" @click.stop="startModifyPoint(index)" title="修改此标注点">
+              修改点
+            </button>
+            <button class="lift-btn" v-if="point.uuid" @click.stop="toggleLiftFlag(index)" title="设置先顶升">
+              {{ point.lift ? '取消先顶升' : '先顶升' }}
+            </button>
+          </div>
+          <div class="point-coordinates">
+            <span>坐标: ({{ point.x.toFixed(2) }}, {{ point.y.toFixed(2) }}, {{ point.z.toFixed(2) }})</span>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- 路线名称输入对话框 -->
@@ -101,6 +158,26 @@
         <span class="dialog-footer">
           <el-button @click="dialogVisible = false">取消</el-button>
           <el-button type="primary" @click="saveRoute">保存</el-button>
+        </span>
+      </template>
+    </el-dialog>
+
+    <!-- 修改光电ID对话框 -->
+    <el-dialog v-model="showLightElectricIdDialog" title="修改光电ID" width="30%">
+      <el-form>
+        <el-form-item label="原光电ID">
+          <el-select v-model="selectedLightElectricId" placeholder="选择要修改的光电ID" filterable>
+            <el-option v-for="lightElectric in lightElectrics" :key="lightElectric.id" :label="lightElectric.id" :value="lightElectric.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="新光电ID">
+          <el-input v-model="newLightElectricId" placeholder="请输入新的光电ID（三位数字）" maxlength="3" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button @click="showLightElectricIdDialog = false">取消</el-button>
+          <el-button type="primary" @click="saveLightElectricId">保存</el-button>
         </span>
       </template>
     </el-dialog>
@@ -148,7 +225,7 @@ const renderer = markRaw(props.renderer);
 const currentEquipment = markRaw(props.currentEquipment);
 
 // 定义事件
-const emit = defineEmits(['route-finished', 'update:isRouteMarking', 'update:allRoute']);
+const emit = defineEmits(['route-finished', 'update:isRouteMarking', 'update:isLightElectricMarking', 'update:allRoute']);
 
 // 状态变量
 // const isRouteMarking = ref(false);
@@ -156,6 +233,9 @@ const routePoints = ref([]);
 const routeLength = ref(0);
 const routeType = ref('main'); // 默认主线
 const expandedBranches = ref({}); // 控制支线展开状态
+const selectedPointIndex = ref(-1); // 选中的标注点索引
+const isModifyingPoint = ref(false); // 是否处于修改点模式
+const modifyingPointIndex = ref(-1); // 正在修改的点索引
 let routeMarker = null;
 
 // 多条路线相关变量
@@ -164,6 +244,13 @@ const currentRouteIndex = ref(-1);
 const dialogVisible = ref(false);
 const routeName = ref('');
 const routeColor = ref('#00ffff'); // 默认路线颜色
+
+// 光电相关变量
+const isLightElectricMarking = ref(false);
+const lightElectrics = ref([]);
+const showLightElectricIdDialog = ref(false);
+const selectedLightElectricId = ref('');
+const newLightElectricId = ref('');
 
 // 预定义颜色数组
 const predefineColors = [
@@ -213,18 +300,18 @@ const toggleBranch = (mainIndex) => {
 };
 
 // 初始化RouteMarker
-  onMounted(() => {
-    // 使用局部非响应式引用创建RouteMarker实例
-    // 将场景中的所有对象作为可拖拽对象传递
-    routeMarker = new RouteMarker(scene, camera, renderer, scene.children, currentEquipment);
-    routeMarker = markRaw(routeMarker);
-    
-    // 监听路线类型变化
-    watch(() => routeType.value, (newValue) => {
-      if (routeMarker) {
-        routeMarker.setRouteType(newValue);
-      }
-    });
+onMounted(() => {
+  // 使用局部非响应式引用创建RouteMarker实例
+  // 将场景中的所有对象作为可拖拽对象传递
+  routeMarker = new RouteMarker(scene, camera, renderer, scene.children, currentEquipment);
+  routeMarker = markRaw(routeMarker);
+  
+  // 监听路线类型变化
+  watch(() => routeType.value, (newValue) => {
+    if (routeMarker) {
+      routeMarker.setRouteType(newValue);
+    }
+  });
 
     // 初始化savedRoutes为父组件传递的allRoute，创建深拷贝避免引用修改
   savedRoutes.value = props.allRoute.map(route => ({
@@ -233,7 +320,8 @@ const toggleBranch = (mainIndex) => {
       x: parseFloat(point.x.toFixed(2)),
       y: parseFloat(point.y.toFixed(2)),
       z: parseFloat(point.z.toFixed(2)),
-      uuid: point.uuid // 保存uuid信息
+      uuid: point.uuid, // 保存uuid信息
+      lift: point.lift // 保存先顶升标记
     })),
     length: parseFloat(route.length.toFixed(2)),
     type: route.type || 'main', // 默认主线
@@ -253,24 +341,69 @@ const toggleBranch = (mainIndex) => {
   }
 
   // 监听路线点变化
-  routeMarker.on('point-added', (point, uuid) => {
-    // 将Three.js的Vector3对象转换为普通JavaScript对象，避免响应式系统冲突
-    const pointData = { 
-      x: parseFloat(point.x.toFixed(2)), 
-      y: parseFloat(point.y.toFixed(2)), 
-      z: parseFloat(point.z.toFixed(2)),
-      uuid: uuid || null
-    };
-    routePoints.value.push(pointData);
-    calculateRouteLength();
-    ElMessage.success(`添加了路线点: (${point.x.toFixed(2)}, ${point.y.toFixed(2)}, ${point.z.toFixed(2)})}`);
-  });
+    routeMarker.on('point-added', (point, uuid) => {
+      // 将Three.js的Vector3对象转换为普通JavaScript对象，避免响应式系统冲突
+      const pointData = { 
+        x: parseFloat(point.x.toFixed(2)), 
+        y: parseFloat(point.y.toFixed(2)), 
+        z: parseFloat(point.z.toFixed(2)),
+        uuid: uuid || null,
+        lift: false // 初始化先顶升标记为false
+      };
+      routePoints.value.push(pointData);
+      calculateRouteLength();
+      ElMessage.success(`添加了路线点: (${point.x.toFixed(2)}, ${point.y.toFixed(2)}, ${point.z.toFixed(2)})}`);
+    });
 
   // 监听路线点移除事件
-  routeMarker.on('point-removed', () => {
-    routePoints.value.pop();
-    calculateRouteLength();
-  });
+    routeMarker.on('point-removed', () => {
+      routePoints.value.pop();
+      calculateRouteLength();
+    });
+
+    // 监听路线点修改事件
+    routeMarker.on('point-modified', (index, point, uuid) => {
+      if (index >= 0 && index < routePoints.value.length) {
+        // 保留原有的lift标记
+        const existingLift = routePoints.value[index].lift;
+        routePoints.value[index] = {
+          x: parseFloat(point.x.toFixed(2)),
+          y: parseFloat(point.y.toFixed(2)),
+          z: parseFloat(point.z.toFixed(2)),
+          uuid: uuid,
+          lift: existingLift
+        };
+        calculateRouteLength();
+      }
+      
+      // 同时更新savedRoutes数组中的对应路线
+      if (index >= 0 && currentRouteIndex.value >= 0 && currentRouteIndex.value < savedRoutes.value.length) {
+        const route = savedRoutes.value[currentRouteIndex.value];
+        if (index < route.points.length) {
+          // 保留原有的lift标记
+          const existingLift = route.points[index].lift;
+          route.points[index] = {
+            x: parseFloat(point.x.toFixed(2)),
+            y: parseFloat(point.y.toFixed(2)),
+            z: parseFloat(point.z.toFixed(2)),
+            uuid: uuid,
+            lift: existingLift
+          };
+          // 更新路线长度
+          let length = 0;
+          for (let i = 1; i < route.points.length; i++) {
+            const prev = route.points[i - 1];
+            const curr = route.points[i];
+            length += Math.sqrt(
+              Math.pow(curr.x - prev.x, 2) +
+              Math.pow(curr.y - prev.y, 2) +
+              Math.pow(curr.z - prev.z, 2)
+            );
+          }
+          route.length = parseFloat(length.toFixed(2));
+        }
+      }
+    });
 
   // 监听路线完成事件
   routeMarker.on('route-finished', (routeData) => {
@@ -279,6 +412,50 @@ const toggleBranch = (mainIndex) => {
       // 打开对话框让用户输入路线名称
       routeColor.value = routeData.color;
       dialogVisible.value = true;
+    }
+  });
+
+  // 监听光电添加事件
+  routeMarker.on('light-electric-added', (lightElectricData) => {
+    // 保存光电数据
+    lightElectrics.value.push(lightElectricData);
+  });
+
+  // 监听光电移除事件
+  routeMarker.on('light-electric-removed', (removedLightElectric) => {
+    // 从本地lightElectrics数组中移除对应的光电数据
+    const localIndex = lightElectrics.value.findIndex(le => le.id === removedLightElectric.id);
+    if (localIndex !== -1) {
+      lightElectrics.value.splice(localIndex, 1);
+    }
+  });
+
+  // 监听光电更新事件
+  routeMarker.on('light-electric-updated', (updatedLightElectric) => {
+    // 同步更新所有路线中的光电数据
+    savedRoutes.value.forEach(route => {
+      if (route.lightElectrics) {
+        // 使用位置信息来查找光电点，因为ID已经被修改
+        const index = route.lightElectrics.findIndex(le => 
+          le.position.x === updatedLightElectric.position.x &&
+          le.position.y === updatedLightElectric.position.y &&
+          le.position.z === updatedLightElectric.position.z
+        );
+        if (index !== -1) {
+          route.lightElectrics[index] = updatedLightElectric;
+        }
+      }
+    });
+    
+    // 更新本地lightElectrics数组中的数据
+    // 使用位置信息来查找光电点，因为ID已经被修改
+    const localIndex = lightElectrics.value.findIndex(le => 
+      le.position.x === updatedLightElectric.position.x &&
+      le.position.y === updatedLightElectric.position.y &&
+      le.position.z === updatedLightElectric.position.z
+    );
+    if (localIndex !== -1) {
+      lightElectrics.value[localIndex] = updatedLightElectric;
     }
   });
 });
@@ -334,6 +511,7 @@ const clearRoute = () => {
   routeMarker.clearRoute();
   routePoints.value = [];
   routeLength.value = 0;
+  selectedPointIndex.value = -1;
   ElMessage.info('路线已清除');
 };
 
@@ -443,9 +621,12 @@ const saveAllRoute = () => {
       x: parseFloat(point.x.toFixed(2)),
       y: parseFloat(point.y.toFixed(2)),
       z: parseFloat(point.z.toFixed(2)),
-      uuid: point.uuid // 保存uuid信息
+      uuid: point.uuid, // 保存uuid信息
+      lift: point.lift // 保存先顶升标记
     })),
-    length: parseFloat(route.length.toFixed(2))
+    length: parseFloat(route.length.toFixed(2)),
+    // 保存光电数据
+    lightElectrics: route.lightElectrics ? [...route.lightElectrics] : []
   }));
   emit('update:allRoute', routesCopy);
   ElMessage.success('所有路线已成功保存');
@@ -453,6 +634,59 @@ const saveAllRoute = () => {
 
 // 选择路线
 const selectRoute = async (index) => {
+  // 检查是否存在未保存的光电
+  let hasUnsavedLightElectrics = false;
+  
+  // 只有当用户正在进行光电标注时，才需要检查未保存的光电数据
+  // 因为只有在光电标注模式下，用户才会修改光电数据
+  if (isLightElectricMarking.value) {
+    // 获取当前路线
+    const currentRoute = savedRoutes.value[currentRouteIndex.value];
+    const currentRouteLightElectrics = currentRoute.lightElectrics || [];
+    
+    // 情况1：lightElectrics数组长度与当前路线中的光电数据长度不同
+    if (lightElectrics.value.length !== currentRouteLightElectrics.length) {
+      hasUnsavedLightElectrics = true;
+    } else {
+      // 情况2：lightElectrics数组中的光电数据与当前路线中的光电数据不一致
+      for (const lightElectric of lightElectrics.value) {
+        const savedLightElectric = currentRouteLightElectrics.find(le => le.id === lightElectric.id);
+        if (!savedLightElectric) {
+          // 找不到相同ID的光电点，说明是新增的光电点
+          hasUnsavedLightElectrics = true;
+          break;
+        }
+        
+        // 比较坐标是否一致
+        if (savedLightElectric.position.x !== lightElectric.position.x ||
+            savedLightElectric.position.y !== lightElectric.position.y ||
+            savedLightElectric.position.z !== lightElectric.position.z) {
+          hasUnsavedLightElectrics = true;
+          break;
+        }
+      }
+    }
+  }
+  
+  // 如果存在未保存的光电，提示用户保存
+  if (hasUnsavedLightElectrics) {
+    try {
+      await ElMessageBox.confirm(
+        '当前有未保存的光电数据，确定要切换路线吗？',
+        '切换路线确认',
+        {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        }
+      );
+    } catch (error) {
+      // 用户点击了取消
+      ElMessage.info('已取消切换操作');
+      return;
+    }
+  }
+  
   // 如果当前有未完成的路线，提示用户保存
   if (routePoints.value.length > 1 && currentRouteIndex.value === -1) {
     try {
@@ -487,8 +721,26 @@ const switchRoute = async (index) => {
   currentRouteIndex.value = index;
   routePoints.value = [...route.points];
   routeLength.value = route.length;
-  routeMarker.loadRoute(index);
-
+  selectedPointIndex.value = -1;
+  
+  // 如果用户处于光电标注模式下，从新路线中收集光电数据，而不是清空数组
+  if (isLightElectricMarking.value) {
+    // 从新路线中收集光电数据
+    lightElectrics.value = [];
+    if (route.lightElectrics) {
+      lightElectrics.value.push(...route.lightElectrics);
+    }
+  } else {
+    // 否则，清空lightElectrics数组
+    lightElectrics.value = [];
+  }
+  
+  // 确保routeMarker.routes数组与savedRoutes同步
+  routeMarker.updateAllRoutes(savedRoutes.value);
+  
+  // 调用loadRoute并检查返回值
+  const loadResult = routeMarker.loadRoute(index);
+  
   // 如果是支线路线，同时显示对应的主线
   if (route.type === 'branch' && route.parentIndex) {
     const mainRouteIndex = savedRoutes.value.findIndex(r => r.name === route.parentIndex);
@@ -496,14 +748,21 @@ const switchRoute = async (index) => {
       routeMarker.showRoute(mainRouteIndex);
     }
   }
-
-  ElMessage.info(`已切换到路线: ${route.name}`);
+  
+  // 只有在loadRoute成功时才显示消息
+  if (loadResult) {
+    ElMessage.info(`已切换到路线: ${route.name}`);
+  }
 };
 
 // 更新路线颜色
 const updateRouteColor = (index, color) => {
   // 更新路线颜色
   savedRoutes.value[index].color = color;
+  
+  // 确保routeMarker.routes数组与savedRoutes同步
+  routeMarker.updateAllRoutes(savedRoutes.value);
+  
   routeMarker.updateRouteColor(index, color);
   ElMessage.success('路线颜色已更新');
 };
@@ -525,6 +784,9 @@ const deleteRoute = async (index) => {
       }
     );
 
+    // 确保routeMarker.routes数组与savedRoutes同步
+    routeMarker.updateAllRoutes(savedRoutes.value);
+    
     // 调用RouteMarker的删除方法
     const success = routeMarker.deleteRoute(index);
 
@@ -618,6 +880,11 @@ const cancelRouteMarking = () => {
         type: 'warning'
       }
     ).then(() => {
+      // 退出光电标注模式（如果正在光电标注）
+      if (isLightElectricMarking.value) {
+        routeMarker.toggleLightElectricMarking();
+        isLightElectricMarking.value = false;
+      }
       routeMarker.toggleRouteMarking();
       routePoints.value = [];
       routeLength.value = 0;
@@ -628,6 +895,11 @@ const cancelRouteMarking = () => {
       ElMessage.info('已取消退出操作');
     });
   } else {
+    // 退出光电标注模式（如果正在光电标注）
+    if (isLightElectricMarking.value) {
+      routeMarker.toggleLightElectricMarking();
+      isLightElectricMarking.value = false;
+    }
     routeMarker.toggleRouteMarking();
     routePoints.value = [];
     routeLength.value = 0;
@@ -655,6 +927,214 @@ const calculateRouteLength = () => {
     );
   }
   routeLength.value = parseFloat(length.toFixed(2));
+}
+
+// 选择标注点
+const selectPoint = (index) => {
+  if (props.isRouteMarking) {
+    selectedPointIndex.value = index;
+  }
+};
+
+// 删除标注点的UUID
+const deletePointUuid = (index) => {
+  if (index >= 0 && index < routePoints.value.length) {
+    routePoints.value[index].uuid = null;
+    routePoints.value[index].lift = false;
+    ElMessage.success(`已删除点 ${index + 1} 的UUID`);
+  }
+};
+
+// 切换标注点的先顶升标记
+const toggleLiftFlag = (index) => {
+  if (index >= 0 && index < routePoints.value.length) {
+    routePoints.value[index].lift = !routePoints.value[index].lift;
+    const status = routePoints.value[index].lift ? '已设置' : '已取消';
+    ElMessage.success(`${status}点 ${index + 1} 的先顶升标记`);
+    
+    // 同时更新savedRoutes数组中的对应路线
+    if (currentRouteIndex.value >= 0 && currentRouteIndex.value < savedRoutes.value.length) {
+      const route = savedRoutes.value[currentRouteIndex.value];
+      if (index < route.points.length) {
+        route.points[index].lift = routePoints.value[index].lift;
+      }
+    }
+  }
+};
+
+// 开始修改标注点
+const startModifyPoint = (index) => {
+  routeMarker.startModifyPoint(index);
+  isModifyingPoint.value = true;
+  modifyingPointIndex.value = index;
+  ElMessage.info(`开始修改点 ${index + 1}，请在输送线上点击新的位置`);
+};
+
+// 完成修改标注点
+const finishModifyPoint = (newPoint, uuid) => {
+  if (isModifyingPoint.value && modifyingPointIndex.value >= 0) {
+    const index = modifyingPointIndex.value;
+    routePoints.value[index] = {
+      x: parseFloat(newPoint.x.toFixed(2)),
+      y: parseFloat(newPoint.y.toFixed(2)),
+      z: parseFloat(newPoint.z.toFixed(2)),
+      uuid: uuid
+    };
+    calculateRouteLength();
+    ElMessage.success(`已修改点 ${index + 1}`);
+    
+    // 重置修改状态
+    isModifyingPoint.value = false;
+    modifyingPointIndex.value = -1;
+  }
+};
+
+// 切换光电标注模式
+const toggleLightElectricMarking = async () => {
+  // 如果是退出光电标注模式，检查是否存在未保存的光电
+  if (isLightElectricMarking.value) {
+    // 检查是否存在未保存的光电
+    let hasUnsavedLightElectrics = false;
+    
+    // 获取当前路线
+    const currentRoute = savedRoutes.value[currentRouteIndex.value];
+    const currentRouteLightElectrics = currentRoute.lightElectrics || [];
+    
+    // 情况1：lightElectrics数组长度与当前路线中的光电数据长度不同
+    if (lightElectrics.value.length !== currentRouteLightElectrics.length) {
+      hasUnsavedLightElectrics = true;
+    } else {
+      // 情况2：lightElectrics数组中的光电数据与当前路线中的光电数据不一致
+      for (const lightElectric of lightElectrics.value) {
+        const savedLightElectric = currentRouteLightElectrics.find(le => le.id === lightElectric.id);
+        if (!savedLightElectric) {
+          // 找不到相同ID的光电点，说明是新增的光电点
+          hasUnsavedLightElectrics = true;
+          break;
+        }
+        
+        // 比较坐标是否一致
+        if (savedLightElectric.position.x !== lightElectric.position.x ||
+            savedLightElectric.position.y !== lightElectric.position.y ||
+            savedLightElectric.position.z !== lightElectric.position.z) {
+          hasUnsavedLightElectrics = true;
+          break;
+        }
+      }
+    }
+    
+    // 如果存在未保存的光电，提示用户保存
+    if (hasUnsavedLightElectrics) {
+      try {
+        await ElMessageBox.confirm(
+          '当前有未保存的光电数据，确定要退出光电标注吗？',
+          '退出光电标注确认',
+          {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            type: 'warning'
+          }
+        );
+      } catch (error) {
+        // 用户点击了取消
+        ElMessage.info('已取消退出操作');
+        return;
+      }
+    }
+  }
+  
+  const result = routeMarker.toggleLightElectricMarking();
+  isLightElectricMarking.value = result;
+  emit('update:isLightElectricMarking', result);
+  
+  // 当开启光电标注模式时，只同步当前路线的光电数据
+  if (result && currentRouteIndex.value !== -1) {
+    // 清空当前光电数据
+    lightElectrics.value = [];
+    
+    // 只从当前路线中收集光电数据
+    const currentRoute = savedRoutes.value[currentRouteIndex.value];
+    if (currentRoute.lightElectrics) {
+      lightElectrics.value.push(...currentRoute.lightElectrics);
+    }
+  }
+};
+
+// 撤销上一个光电点
+const undoLastLightElectric = () => {
+  if (routeMarker) {
+    routeMarker.undoLastLightElectric();
+  }
+};
+
+// 修改光电ID
+const updateLightElectricId = (oldId, newId) => {
+  if (routeMarker) {
+    routeMarker.updateLightElectricId(oldId, newId);
+  }
+};
+
+// 保存修改后的光电ID
+const saveLightElectricId = () => {
+  if (!selectedLightElectricId.value) {
+    ElMessage.warning('请选择要修改的光电ID');
+    return;
+  }
+  if (!newLightElectricId.value) {
+    ElMessage.warning('请输入新的光电ID');
+    return;
+  }
+  
+  // 调用修改光电ID的方法
+  updateLightElectricId(selectedLightElectricId.value, newLightElectricId.value);
+  
+  // 关闭对话框并重置表单
+  showLightElectricIdDialog.value = false;
+  selectedLightElectricId.value = '';
+  newLightElectricId.value = '';
+};
+
+// 保存光电数据（将光电与当前路线绑定并保存）
+const saveLightElectric = () => {
+  if (currentRouteIndex.value === -1) {
+    ElMessage.warning('请先选择一条路线');
+    return;
+  }
+  
+  // 校验所有光电点是否都位于当前路线的线段之间
+  for (const lightElectric of lightElectrics.value) {
+    if (!routeMarker.isPointOnRouteSegments(lightElectric.position)) {
+      ElMessage.error(`光电 ${lightElectric.id} 不在当前路线的线段之间，保存失败`);
+      return;
+    }
+  }
+  
+  // 将光电数据与当前路线绑定
+  const route = savedRoutes.value[currentRouteIndex.value];
+  
+  // 替换当前路线的光电数据，而不是追加
+  route.lightElectrics = [...lightElectrics.value];
+  console.log(route)
+  
+  // 保存所有路线到父组件
+  saveAllRoute();
+  
+  // 更新RouteMarker的光电数据
+  if (routeMarker) {
+    routeMarker.lightElectrics = [];
+    savedRoutes.value.forEach(route => {
+      if (route.lightElectrics) {
+        routeMarker.lightElectrics.push(...route.lightElectrics);
+      }
+    });
+  }
+  
+  // 根据保存的光电数量显示不同的消息
+  if (lightElectrics.value.length === 0) {
+    ElMessage.success('当前路线的光电数据已清空');
+  } else {
+    ElMessage.success(`光电数据已保存到当前路线，共 ${lightElectrics.value.length} 个光电点`);
+  }
 };
 
 // 监听props.isRouteMarking的变化，更新routeMarker的状态
@@ -870,7 +1350,7 @@ watch(() => props.currentEquipment, (newValue) => {
 }
 
 .route-items {
-  max-height: 150px;
+  max-height: 300px;
   overflow-y: auto;
 }
 
@@ -950,6 +1430,16 @@ watch(() => props.currentEquipment, (newValue) => {
   gap: 8px;
 }
 
+.button-row {
+  display: flex;
+  gap: 8px;
+}
+
+.button-row .control-btn {
+  flex: 1;
+  margin-top: 0;
+}
+
 .add-btn {
   background-color: #4CAF50;
   color: white;
@@ -1023,5 +1513,168 @@ watch(() => props.currentEquipment, (newValue) => {
 .route-info {
   font-size: 12px;
   color: #606266;
+}
+
+.route-info-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.route-points-details {
+  margin-top: 10px;
+  padding: 8px;
+  background: #f9f9f9;
+  border-radius: 4px;
+  border: 1px solid #e0e0e0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.route-points-details h5 {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #333;
+}
+
+.point-item {
+  margin-bottom: 6px;
+  padding: 6px;
+  background: #ffffff;
+  border-radius: 3px;
+  border-left: 3px solid #2196f3;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.point-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 3px;
+  flex-wrap: wrap;
+}
+
+.point-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.point-index {
+  font-weight: 600;
+  color: #2196f3;
+  font-size: 11px;
+}
+
+.point-uuid {
+  font-size: 10px;
+  color: #666;
+  background: #e3f2fd;
+  padding: 1px 4px;
+  border-radius: 2px;
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.point-no-uuid {
+  font-size: 10px;
+  color: #999;
+  background: #f5f5f5;
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+
+.point-coordinates {
+  font-size: 10px;
+  color: #666;
+}
+
+.point-item.selected {
+  background: #e3f2fd;
+  border-color: #2196f3;
+}
+
+.delete-uuid-btn {
+  font-size: 9px;
+  color: white;
+  background: #ff4d4f;
+  padding: 2px 6px;
+  border-radius: 2px;
+  border: none;
+  cursor: pointer;
+}
+
+.delete-uuid-btn:hover {
+  background: #ff7875;
+}
+
+.modify-point-btn {
+  font-size: 9px;
+  color: white;
+  background: #2196f3;
+  padding: 2px 6px;
+  border-radius: 2px;
+  border: none;
+  cursor: pointer;
+}
+
+.modify-point-btn:hover {
+  background: #1976d2;
+}
+
+.lift-btn {
+  font-size: 9px;
+  color: white;
+  background: #4caf50;
+  padding: 2px 6px;
+  border-radius: 2px;
+  border: none;
+  cursor: pointer;
+}
+
+.lift-btn:hover {
+  background: #388e3c;
+}
+
+/* 光电标注按钮样式 */
+.light-electric-btn {
+  background-color: #90ee90;
+  color: white;
+  margin-top: 8px;
+}
+
+.light-electric-btn:hover {
+  background-color: #32cd32;
+}
+
+.light-electric-btn:disabled {
+  background-color: #cccccc;
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* 修改ID按钮样式 */
+.edit-btn {
+  background-color: #ffc107;
+  color: white;
+  margin-top: 8px;
+}
+
+.edit-btn:hover {
+  background-color: #ffb300;
+}
+
+.edit-btn:disabled {
+  background-color: #cccccc;
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 </style>

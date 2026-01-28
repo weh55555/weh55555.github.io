@@ -8,17 +8,20 @@
 
     <el-form-item label="查询条件">
       <el-row :gutter="15">
-        <el-col :span="4">
+        <el-col :span="3">
           <el-input v-model="shelfDetailDialogForm.searchContainerId" placeholder="容器编号" @input="filterTableData" />
         </el-col>
-        <el-col :span="4">
+        <el-col :span="3">
           <el-input v-model="shelfDetailDialogForm.searchLevel" placeholder="层" @input="filterTableData" />
         </el-col>
-        <el-col :span="4">
+        <el-col :span="3">
           <el-input v-model="shelfDetailDialogForm.searchColumn" placeholder="列" @input="filterTableData" />
         </el-col>
-        <el-col :span="4">
+        <el-col :span="3">
           <el-input v-model="shelfDetailDialogForm.searchRow" placeholder="排" @input="filterTableData" />
+        </el-col>
+        <el-col :span="3">
+          <el-input v-model="shelfDetailDialogForm.searchDepth" placeholder="深" @input="filterTableData" />
         </el-col>
         <el-col :span="4">
           <el-select v-model="shelfDetailDialogForm.searchStatus" placeholder="状态" @change="filterTableData">
@@ -35,9 +38,10 @@
       </el-row>
     </el-form-item>
     <el-table :data="tableData" height="250" style="width: 100%" @row-click="onTableItemClick">
-      <el-table-column prop="date" label="层" width="80" />
-      <el-table-column prop="name" label="列" width="80" />
-      <el-table-column prop="address" label="排" width="80" />
+      <el-table-column prop="date" label="层" width="60" />
+      <el-table-column prop="name" label="列" width="60" />
+      <el-table-column prop="address" label="排" width="60" />
+      <el-table-column prop="depth" label="深" width="60" />
       <el-table-column prop="containerId" label="容器编号" width="120" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
@@ -46,8 +50,8 @@
         </template>
       </el-table-column>
       <el-table-column prop="side" label="侧别" width="80" />
-      <el-table-column prop="worldPosition" label="世界坐标" width="220" />
-      <el-table-column prop="position" label="相对坐标" width="220" />
+      <el-table-column prop="worldPosition" label="世界坐标" width="200" />
+      <el-table-column prop="position" label="相对坐标" width="200" />
     </el-table>
 
     <template #footer>
@@ -83,6 +87,7 @@ const shelfDetailDialogForm = reactive({
   searchLevel: '',
   searchColumn: '',
   searchRow: '',
+  searchDepth: '',
   searchStatus: '',
 })
 
@@ -127,6 +132,7 @@ watch(() => props.modelValue, (newValue) => {
         date: pos.level, // 层号
         name: pos.column, // 列号
         address: pos.row, // 排号
+        depth: pos.depth, // 深度号
         position: `X: ${pos.x.toFixed(2)}, Y: ${pos.y.toFixed(2)}, Z: ${pos.z.toFixed(2)}`, // 坐标信息
         worldPosition: `X: ${pos.worldX.toFixed(2)}, Y: ${pos.worldY.toFixed(2)}, Z: ${pos.worldZ.toFixed(2)}`, // 世界坐标信息
         side: pos.side, // 侧别
@@ -156,6 +162,7 @@ function resetSearch() {
   shelfDetailDialogForm.searchLevel = '';
   shelfDetailDialogForm.searchColumn = '';
   shelfDetailDialogForm.searchRow = '';
+  shelfDetailDialogForm.searchDepth = '';
   shelfDetailDialogForm.searchStatus = '';
   tableData.value = [...originalTableData.value];
 }
@@ -181,7 +188,7 @@ function getStatusText(status) {
 
 // 过滤表格数据
 function filterTableData() {
-  const { searchContainerId, searchLevel, searchColumn, searchRow, searchStatus } = shelfDetailDialogForm;
+  const { searchContainerId, searchLevel, searchColumn, searchRow, searchDepth, searchStatus } = shelfDetailDialogForm;
 
   // 从原始数据中过滤
   const filteredData = originalTableData.value.filter(item => {
@@ -201,6 +208,10 @@ function filterTableData() {
     if (searchRow && item.address.toString() !== searchRow.toString()) {
       return false;
     }
+    // 深度过滤
+    if (searchDepth && item.depth.toString() !== searchDepth.toString()) {
+      return false;
+    }
     // 状态过滤
     if (searchStatus && item.status !== searchStatus) {
       return false;
@@ -217,7 +228,7 @@ function onTableItemClick(row) {
   visible.value = false;
 
   // 高亮显示对应的库位
-  highlightShelfPosition(row.date, row.name, row.address);
+  highlightShelfPosition(row.date, row.name, row.address, row.depth);
   
   // 复制容器编号到剪贴板
   if (row.containerId) {
@@ -243,20 +254,31 @@ function onTableItemClick(row) {
 // 清除高光效果显示
 function clearSelection() {
   if (selectedMesh) {
-    selectedMesh._isSelected = false;
-    // 恢复原始材质
-    selectedMesh.traverse((child) => {
-      if (child.isMesh && child.userData.originalMaterial) {
-        child.material = child.userData.originalMaterial;
-        delete child.userData.originalMaterial;
+    // 检查是否是高亮立方体
+    if (selectedMesh.geometry && selectedMesh.material) {
+      // 从父对象中移除高亮立方体
+      if (selectedMesh.parent) {
+        selectedMesh.parent.remove(selectedMesh);
       }
-    });
+      // 释放资源
+      selectedMesh.geometry.dispose();
+      selectedMesh.material.dispose();
+    } else {
+      // 恢复原始材质
+      selectedMesh._isSelected = false;
+      selectedMesh.traverse((child) => {
+        if (child.isMesh && child.userData.originalMaterial) {
+          child.material = child.userData.originalMaterial;
+          delete child.userData.originalMaterial;
+        }
+      });
+    }
+    selectedMesh = null;
   }
-  selectedMesh = null;
 }
 
 // 高亮显示特定库位
-function highlightShelfPosition(level, column, row) {
+function highlightShelfPosition(level, column, row, depth) {
   // 清除之前的选中状态
   clearSelection();
 
@@ -267,6 +289,7 @@ function highlightShelfPosition(level, column, row) {
   const targetLevel = parseInt(level);
   const targetColumn = parseInt(column);
   const targetRow = parseInt(row);
+  const targetDepth = parseInt(depth);
 
   // 存储找到的匹配库位组
   let targetGroup = null;
@@ -274,12 +297,15 @@ function highlightShelfPosition(level, column, row) {
   // 遍历货架组中的所有子元素，寻找匹配的库位组
   props.equipmentData.group.traverse((child) => {
     // 检查是否有userData属性
-    if (child.userData) {
-      // 比较层、列、排信息是否匹配
-      if (child.userData.level === targetLevel &&
-        child.userData.column === targetColumn &&
-        child.userData.row === targetRow) {
+    if (child.userData.storagePositions) {
+      console.log(child)
+      // 比较层、列、排、深度信息是否匹配
+      if (child.userData.storagePositions.level === targetLevel &&
+        child.userData.storagePositions.column === targetColumn &&
+        child.userData.storagePositions.row === targetRow &&
+        child.userData.storagePositions.depth === targetDepth) {
         targetGroup = child;
+        console.log(child)
       }
     }
   });
@@ -309,6 +335,36 @@ function highlightShelfPosition(level, column, row) {
         mesh.material = highlightMaterial;
       }
     });
+  } else {
+    // 如果没有找到目标库位组，获取货架实例并创建高亮立方体
+    const equipmentInstance = props.equipmentData.group.__equipmentInstance;
+    if (!equipmentInstance) return;
+
+    // 获取库位世界坐标
+    const storagePosition = equipmentInstance.getStorageWorldPosition(targetLevel, targetColumn, targetRow, targetDepth);
+    if (!storagePosition) {
+      console.warn(`未找到对应的库位: 层${targetLevel}, 列${targetColumn}, 排${targetRow}, 深${targetDepth}`);
+      return;
+    }
+
+    // 创建高亮立方体
+    const highlightGeometry = new THREE.BoxGeometry(equipmentInstance.storageWidth, equipmentInstance.storageHeight, equipmentInstance.storageLength);
+    const highlightMaterial = new THREE.MeshBasicMaterial({
+      color: 0x00ff00,  // 绿色
+      transparent: true,
+      opacity: 0.6,
+      wireframe: false
+    });
+    const highlightCube = new THREE.Mesh(highlightGeometry, highlightMaterial);
+
+    // 设置高亮立方体的位置
+    highlightCube.position.set(storagePosition.worldX, storagePosition.worldY, storagePosition.worldZ);
+
+    // 保存高亮立方体引用
+    selectedMesh = highlightCube;
+
+    // 将高亮立方体添加到场景
+    props.equipmentData.group.add(highlightCube);
   }
 }
 
