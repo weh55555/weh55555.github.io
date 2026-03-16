@@ -1087,4 +1087,66 @@ export default class rollerConveyor extends BaseEquipment {
         this.triggeredBoxes.clear();
         this.deactivateLiftTransfer();
     }
+
+    // 获取输送线头部位置（起点，Z轴正方向）
+    getHeadPosition() {
+        const localPos = new THREE.Vector3(0, 0, this.conveyorLength / 2);
+        const worldPos = localPos.clone();
+        worldPos.applyMatrix4(this.group.matrixWorld);
+
+        const direction = new THREE.Vector3(0, 0, 1);
+        direction.applyQuaternion(this.group.quaternion);
+
+        return {
+            position: worldPos,
+            direction: direction,
+            type: 'head'
+        };
+    }
+
+    // 获取输送线尾部位置（终点，Z轴负方向）
+    getTailPosition() {
+        const localPos = new THREE.Vector3(0, 0, -this.conveyorLength / 2);
+        const worldPos = localPos.clone();
+        worldPos.applyMatrix4(this.group.matrixWorld);
+
+        const direction = new THREE.Vector3(0, 0, -1);
+        direction.applyQuaternion(this.group.quaternion);
+
+        return {
+            position: worldPos,
+            direction: direction,
+            type: 'tail'
+        };
+    }
+
+    // 获取输送线两端的位置信息
+    getEndpoints() {
+        return {
+            head: this.getHeadPosition(),
+            tail: this.getTailPosition()
+        };
+    }
+
+    // 设置位置（同时更新世界矩阵）
+    setPosition(x, y, z) {
+        this.group.position.set(x, y, z);
+        this.group.updateMatrixWorld(true);
+    }
+
+    // 克隆当前输送线配置
+    cloneConfig() {
+        return {
+            conveyorLength: this.conveyorLength,
+            conveyorWidth: this.conveyorWidth,
+            conveyorHeight: this.conveyorHeight,
+            conveyorAngle: this.conveyorAngle,
+            drumRadius: this.drumRadius,
+            drumSpeed: this.drumSpeed,
+            guardrailColor: this.guardrailColor,
+            liftTransferFlag: this.liftTransferFlag,
+            liftTransferNum: this.liftTransferNum,
+            liftTransferSequence: this.liftTransferSequence
+        };
+    }
 }

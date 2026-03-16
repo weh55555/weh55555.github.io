@@ -32,6 +32,9 @@ export default class ASRSShelf extends BaseEquipment {
         this.FloorHeight = 3;// 标准层高
         this.storageLevel = this.shelvesHeight / this.storageHeight; // 库位层数
         this.singleDeepShelfAngle = 0;// 单深位库位在Y轴的坐标
+        this.containerLength = '';
+        this.containerWidth = '';
+        this.containerHeight = '';
 
         this._isAlarming = false;// 是否报警
         this._isSelected = false;// 是否被选中
@@ -45,6 +48,7 @@ export default class ASRSShelf extends BaseEquipment {
         this.supportLength = 0.4;// 立柱支撑长度
         this.supportWidth = 0.4;// 立柱支撑宽度
 
+        this.rotationAngle = 0;// 旋转角度
         this.preStorageLength = this.storageLength; // 用于检测库位长度变化
         this.preStorageWidth = this.storageWidth;// 用于检测库位宽度变化
         this.preStorageHeight = this.storageHeight;// 用于检测库位高度变化
@@ -54,6 +58,9 @@ export default class ASRSShelf extends BaseEquipment {
         this.preShelvesDepth = this.params.shelvesDepth;// 用于检测库位深度变化
         this.preAisleInterval = this.params.aisleInterval;// 用于检测巷道间距变化
         this.preSingleDeepShelfAngle = this.singleDeepShelfAngle;// 用于检测单深位库位在Y轴的坐标变化
+
+        this._locationIdMap = null; // 保存locationId映射
+        this.preRotationAngle = this.rotationAngle;// 用于检测旋转角度变化
 
         // 初始化共享材质
         this.shareMaterials = {
@@ -290,7 +297,7 @@ export default class ASRSShelf extends BaseEquipment {
             this.parts.shelf,// 搁板
         );
 
-        this.group.rotation.y = Math.PI * (this.singleDeepShelfAngle / 180); // 设置旋转角度
+        this.group.rotation.y = Math.PI * (this.rotationAngle / 180); // 设置旋转角度
 
         // 收集数据
         this.group.userData.storageLength = this.storageLength;// 单个库位长度
@@ -302,7 +309,8 @@ export default class ASRSShelf extends BaseEquipment {
         this.group.userData.shelvesDepth = this.params.shelvesDepth;// 库位深度
         this.group.userData.aisleInterval = this.params.aisleInterval;//巷道间隔
         this.group.userData.singleDeepShelfAngle = this.singleDeepShelfAngle;// 单深位库位在Y轴的坐标
-        this.group.name = "singleDeepShelf"
+        this.group.userData.rotationAngle = this.rotationAngle;// 旋转角度
+        this.group.name = "ASRSShelf"
 
         this.scene.add(this.group);
 
@@ -372,15 +380,25 @@ export default class ASRSShelf extends BaseEquipment {
 
     updateParameters(params) {
         // 1. 更新根属性（根据你的 JSON 结构）
-        if (params.storageLength !== undefined) this.storageLength = params.storageLength;
-        if (params.storageWidth !== undefined) this.storageWidth = params.storageWidth;
-        if (params.storageHeight !== undefined) this.storageHeight = params.storageHeight;
+        if (params.storageLength !== undefined) {
+            this.storageLength = params.storageLength;
+            this.containerLength = params.storageLength;
+        }
+        if (params.storageWidth !== undefined) {
+            this.storageWidth = params.storageWidth;
+            this.containerWidth = params.storageWidth;
+        }
+        if (params.storageHeight !== undefined) {
+            this.storageHeight = params.storageHeight;
+            this.containerHeight = params.storageHeight;
+        }
         if (params.storageLevel !== undefined) this.storageLevel = params.storageLevel;
         if (params.rowNum !== undefined) this.params.rowNum = params.rowNum;
         if (params.shelvesColumn !== undefined) this.params.shelvesColumn = params.shelvesColumn;
         if (params.shelvesDepth !== undefined) this.params.shelvesDepth = params.shelvesDepth;
         if (params.aisleInterval !== undefined) this.params.aisleInterval = params.aisleInterval;
         if (params.singleDeepShelfAngle !== undefined) this.singleDeepShelfAngle = params.singleDeepShelfAngle;
+        if (params.rotationAngle !== undefined) this.rotationAngle = params.rotationAngle;
 
         // 更新依赖的计算属性
         this.shelvesHeight = this.storageHeight * this.storageLevel;
@@ -420,6 +438,9 @@ export default class ASRSShelf extends BaseEquipment {
 
         if (sizeChanged) {
             this.shelvesHeight = this.storageHeight * this.storageLevel;
+            this.containerLength = this.storageLength;
+            this.containerWidth = this.storageWidth;
+            this.containerHeight = this.storageHeight;
             this._updateAllStructure();
             this.preStorageWidth = this.storageWidth;
             this.preStorageHeight = this.storageHeight;
@@ -447,6 +468,12 @@ export default class ASRSShelf extends BaseEquipment {
         if (this.params.shelvesDepth !== this.preShelvesDepth) {
             this._updateAllStructure();
             this.preShelvesDepth = this.params.shelvesDepth;
+        }
+
+        // 检查旋转角度变化
+        if (this.rotationAngle !== this.preRotationAngle) {
+            this._updateAllStructure();
+            this.preRotationAngle = this.rotationAngle;
         }
 
     }
@@ -538,15 +565,26 @@ export default class ASRSShelf extends BaseEquipment {
     }
 
     // 初始化库位坐标
-    _initStoragePositions() {
+    _initStoragePositions(locationIdOrMap = null) {
         // 存储库位坐标的数组
         this.storagePositions = [];
+
+        // 处理传入的参数 - 支持两种格式：
+        let locationIdMap = null;
+        if (locationIdOrMap && locationIdOrMap.map) {
+            locationIdMap = locationIdOrMap.map;
+            this._locationIdMap = locationIdMap;
+        } else if (this._locationIdMap) {
+            locationIdMap = this._locationIdMap;
+        }
 
         // 计算每个库位的坐标
         for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
             for (let level = 0; level < this.storageLevel; level++) {
                 // 左排库位
                 for (let column = 0; column < this.params.shelvesColumn; column++) {
+                    const key = `${level + 1}-${column + 1}-${depth + 1}-2`;
+                    let locationId = locationIdMap ? locationIdMap[key] : null;
                     const position = {
                         x: -(this.params.aisleInterval / 2 + this.storageWidth / 2 + this.storageWidth * depth) ,
                         y: 2 + level * this.storageHeight,
@@ -557,7 +595,8 @@ export default class ASRSShelf extends BaseEquipment {
                         row: 2,
                         side: 'right',     // 右侧货架
                         status: 'empty',   // 初始状态为空
-                        containerId: null  // 初始容器编号为空
+                        containerId: null,  // 初始容器编号为空
+                        locationId: locationId
                     };
                     this.storagePositions.push(position);
                 }
@@ -565,6 +604,8 @@ export default class ASRSShelf extends BaseEquipment {
 
                 // 右排库位
                 for (let column = 0; column < this.params.shelvesColumn; column++) {
+                    const key = `${level + 1}-${column + 1}-${depth + 1}-1`;
+                    let locationId = locationIdMap ? locationIdMap[key] : null;
                     const position = {
                         x: (this.params.aisleInterval / 2 + this.storageWidth / 2 + this.storageWidth * depth),
                         y: 2 + level * this.storageHeight,
@@ -575,7 +616,8 @@ export default class ASRSShelf extends BaseEquipment {
                         row: 1 ,
                         side: 'left',    // 左侧货架
                         status: 'empty',   // 初始状态为空
-                        containerId: null  // 初始容器编号为空
+                        containerId: null,  // 初始容器编号为空
+                        locationId: locationId
                     };
                     this.storagePositions.push(position);
                 }
@@ -590,11 +632,11 @@ export default class ASRSShelf extends BaseEquipment {
     }
 
     // 获取指定库位的坐标
-    getStoragePosition(level, column, side, depth) {
+    getStoragePosition(level, column, row, depth) {
         // 确保参数有效性
         if (level < 1 || level > this.storageLevel ||
             column < 1 || column > this.params.shelvesColumn ||
-            (side !== 'left' && side !== 'right')) {
+            (row < 1 && row > this.params.rowNum)) {
             console.warn('无效的库位参数');
             return null;
         }
@@ -611,7 +653,7 @@ export default class ASRSShelf extends BaseEquipment {
         return this.storagePositions.find(pos => {
             let match = pos.level === level &&
                         pos.column === column &&
-                        pos.side === side;
+                        pos.row === row;
             
             // 如果提供了深度参数，则匹配深度
             if (depth !== undefined && depth !== null) {
@@ -623,8 +665,8 @@ export default class ASRSShelf extends BaseEquipment {
     }
 
     // 更新库位状态
-    updateStorageStatus(level, column, side, status, containerId, depth) {
-        const position = this.getStoragePosition(level, column, side, depth);
+    updateStorageStatus(level, column, row, status, containerId, depth) {
+        const position = this.getStoragePosition(level, column, row, depth);
         if (position) {
             position.status = status;
             position.containerId = containerId;
@@ -635,7 +677,7 @@ export default class ASRSShelf extends BaseEquipment {
 
     // 计算并更新所有库位的世界坐标
     calculateWorldPositions() {
-        // 获取货架组在世界坐标系中的位置和旋转
+        // 获取货架组在世界坐标系中的位置和旋转，包括父组的变换
         this.group.updateMatrixWorld(true);
         const worldMatrix = new THREE.Matrix4().copy(this.group.matrixWorld);
 
@@ -644,7 +686,7 @@ export default class ASRSShelf extends BaseEquipment {
             // 创建库位的局部坐标向量
             const localPosition = new THREE.Vector3(position.x, position.y, position.z);
 
-            // 使用矩阵变换计算世界坐标，正确处理旋转
+            // 使用矩阵变换计算世界坐标，正确处理旋转（包括父组的旋转）
             const worldPosition = localPosition.applyMatrix4(worldMatrix);
 
             // 存储世界坐标
@@ -725,7 +767,8 @@ export default class ASRSShelf extends BaseEquipment {
             depth: position.depth,
             side: position.side,
             status: position.status,
-            containerId: position.containerId
+            containerId: position.containerId,
+            locationId: position.locationId
         };
     }
 

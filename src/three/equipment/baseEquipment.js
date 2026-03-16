@@ -1,6 +1,6 @@
 export class BaseEquipment {
     constructor(config = {}) {
-        this.equipmentId = config.equipmentId || null;
+        this.equipmentId = config.equipmentId || `equipment-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
         this.equipmentName = config.equipmentName || null;
         this.equipmentType = config.equipmentType || null;
         this._isAlarming = config._isAlarming || false;

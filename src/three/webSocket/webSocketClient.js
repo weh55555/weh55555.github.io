@@ -10,13 +10,18 @@ class WebSocketClient {
     }
 
     connect() {
-        console.log(`正在连接 webSocket: ${this.url}`);
-        this.socket = new WebSocket(this.url);
+        try{
+            console.log(`正在连接 webSocket: ${this.url}`);
+            this.socket = new WebSocket(this.url);
 
-        this.socket.onopen = () => {
-            console.log(` WebSocket 连接成功 `);
-            this.isManuallyClosed = false;
-        };
+            this.socket.onopen = () => {
+                console.log(` WebSocket 连接成功 `);
+                this.isManuallyClosed = false;
+            };
+        } catch(error) {
+            console.error(`连接 WebSocket 失败:`, error.message);
+        }
+
 
         this.socket.onmessage = (event) => {
             try {

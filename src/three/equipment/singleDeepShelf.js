@@ -55,6 +55,8 @@ export default class SingleDeepShelf extends BaseEquipment {
         this.preAisleInterval = this.params.aisleInterval;// 用于检测巷道间距变化
         this.preSingleDeepShelfAngle = this.singleDeepShelfAngle;// 用于检测单深位库位在Y轴的坐标变化
 
+        this._locationIdMap = null; // 保存locationId映射
+
         // 预定义共享几何体
         this.shareGeometries = {
             column: new THREE.BoxGeometry(this.colomnWidth, this.shelvesHeight, this.colomnLength),// 立柱
@@ -394,14 +396,27 @@ export default class SingleDeepShelf extends BaseEquipment {
     }
 
     // 初始化库位坐标
-    _initStoragePositions() {
+    _initStoragePositions(locationIdOrMap = null) {
         // 存储库位坐标的数组
         this.storagePositions = [];
+
+        // 处理传入的参数 - 支持两种格式：
+        // 1. 旧格式: { id, level, column, row }
+        // 2. 新格式: { map: { "level-column-side": locationId } }
+        // 注意：singleDeepShelf 用 side (left/right) 代替 row
+        let locationIdMap = null;
+        if (locationIdOrMap && locationIdOrMap.map) {
+            locationIdMap = locationIdOrMap.map;
+            this._locationIdMap = locationIdMap;
+        } else if (this._locationIdMap) {
+            locationIdMap = this._locationIdMap;
+        }
 
         // 计算每个库位的坐标
         for (let level = 0; level < this.storageLevel; level++) {
             // 左排库位
             for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
+                const key = `${level + 1}-${depth + 1}-right`;
                 const position = {
                     x: -(this.params.aisleInterval / 2 + this.storageWidth / 2),
                     y: 2 + level * this.storageHeight,
@@ -410,13 +425,15 @@ export default class SingleDeepShelf extends BaseEquipment {
                     column: depth + 1, // 列号（从1开始）
                     row: 2,
                     side: 'right',     // 右侧货架
-                    status: 'empty'   // 初始状态为空
+                    status: 'empty',   // 初始状态为空
+                    locationId: locationIdMap ? locationIdMap[key] : (locationIdOrMap && locationIdOrMap.level === level + 1 && locationIdOrMap.column === depth + 1 && locationIdOrMap.row === 2 ? locationIdOrMap.id : null)
                 };
                 this.storagePositions.push(position);
             }
 
             // 右排库位
             for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
+                const key = `${level + 1}-${depth + 1}-left`;
                 const position = {
                     x: (this.params.aisleInterval / 2 + this.storageWidth / 2),
                     y: 2 + level * this.storageHeight,
@@ -425,7 +442,8 @@ export default class SingleDeepShelf extends BaseEquipment {
                     column: depth + 1, // 列号（从1开始）
                     row: 1,
                     side: 'left',    // 左侧货架
-                    status: 'empty'   // 初始状态为空
+                    status: 'empty',   // 初始状态为空
+                    locationId: locationIdMap ? locationIdMap[key] : (locationIdOrMap && locationIdOrMap.level === level + 1 && locationIdOrMap.column === depth + 1 && locationIdOrMap.row === 1 ? locationIdOrMap.id : null)
                 };
                 this.storagePositions.push(position);
             }

@@ -83,7 +83,7 @@ const components = ref([
         icon: ['fa-solid', 'fa-folder-open'],
         children: [
             { id: 'conveyor-roller', name: '滚筒输送线', icon: ['fa-solid', 'fa-box'], image: 'conveyor/rollerConveyor.png' },
-            { id: 'conveyor-curvedRoller', name: '滚筒输送线(拐弯)', icon: ['fa-solid', 'fa-box'], image: 'conveyor/palletConveyor.png' }
+            { id: 'conveyor-curvedRoller', name: '滚筒输送线(拐弯)', icon: ['fa-solid', 'fa-box'], image: 'conveyor/curvedRollerConveyor.png' }
         ]
     },
     { 
@@ -140,6 +140,29 @@ const selectComponent = (component) => {
     } 
     // 否则，选中该组件
     else {
+        // 检查是否是输送线类型
+        const isConveyor = component.id === 'conveyor-roller' || component.id === 'conveyor-curvedRoller';
+        
+        if (isConveyor) {
+             // 询问用户是否启用一键搭建输送线功能
+             const enableLinker = confirm('是否启用"一键搭建输送线"功能？\n\n启用后，您可以：\n1. 放置一段输送线作为起点\n2. 会自动在两端生成延伸段（透明显示）\n3. 点击延伸段可确认为实际输送线\n\n点击"确定"启用，点击"取消"使用普通模式。');
+            
+            // 设置全局变量，用于在MonitorCanvas中放置设备
+            if (typeof window !== 'undefined') {
+                window.selectedEquipmentType = component.id;
+                
+                // 如果用户启用了一键搭建功能，启用 ConveyorLinker
+                if (enableLinker && window.conveyorLinker) {
+                    window.conveyorLinker.enable();
+                }
+            }
+        } else {
+            // 设置全局变量，用于在MonitorCanvas中放置设备
+            if (typeof window !== 'undefined') {
+                window.selectedEquipmentType = component.id;
+            }
+        }
+        
         selectedComponent.value = component.id;
     }
 };

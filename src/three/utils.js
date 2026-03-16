@@ -2,16 +2,17 @@
 import * as THREE from "three";
 import Guardrail from "./equipment/guardrail";
 import Pallet from "./equipment/pallet";
-import SingleDeepShelf from "./equipment/ASRSShelf";
+import ASRSShelf from "./equipment/ASRSShelf";
 import RollerConveyor from "./equipment/rollerConveyor";
 import CurvedRollerConveyor from "./equipment/curvedRollerConveyor";
 import LiftingStacker from "./equipment/liftingStacker";
 import RoboticArm from "./equipment/roboticArm";
+import TextPrompt from "./equipment/textPrompt";
+import PalletShelf from "./equipment/palletShelf";
+import PartitionShelf from "./equipment/partitionShelf";
 import { FirstPersonControls } from "three/addons/controls/FirstPersonControls.js";
 import { registerDevice } from '@/three/manger/equipmentManager';
 import { registerShelf } from '@/three/manger/shelfManager';
-import TextPrompt from "./equipment/textPrompt";
-
 
 export default class Utils {
   constructor(options = {}) {
@@ -337,8 +338,8 @@ export default class Utils {
     const init = {
       size: this.ground
         ? Math.max(this.ground.userData.originalWidth, this.ground.userData.originalHeight)
-        : 100,
-      divisions: divisions || 100,
+        : 500,
+      divisions: divisions || 500,
       color1: 0x888888,
       color2: 0xcccccc,
     };
@@ -366,9 +367,10 @@ export default class Utils {
     }
 
     const init = {
-      width: 100,
-      height: 100,
-      color: 0xdddddd
+      width: 500,
+      height: 500,
+      // color: 0xdddddd
+      color: 0xededed
     }
 
     const params = Object.assign(init, value);
@@ -384,7 +386,7 @@ export default class Utils {
     this.ground.userData.originalHeight = params.height;
     this.ground.userData.originalColor = params.color;
 
-    this.scene.add(this.ground);
+    // this.scene.add(this.ground);
   }
   // 修改背景颜色
   changeBackgroundColor(color) {
@@ -601,10 +603,16 @@ export default class Utils {
     }
   }
   // 加载json数据中的设备
-  async loadShelfFromJSON(physics, scene, jsonConfig, draggableObjects = null, onProgress = null) {
+  async loadShelfFromJSON(physics, scene, jsonConfig, draggableObjects = null, onProgress = null, enableLogging = false) {
     const loadedObjects = [];// 用于存储成功加载的对象，方便调试或后续处理
     const totalItems = jsonConfig.length;
     const BATCH_SIZE = 5;// 每批并行处理的数量
+    
+    // 记录总开始时间
+    const totalStartTime = Date.now();
+    if (enableLogging) {
+      console.log(`开始加载设备，总设备数: ${totalItems}`);
+    }
 
     // 分批并行加载设备
     for (let i = 0; i < jsonConfig.length; i += BATCH_SIZE) {
@@ -614,6 +622,12 @@ export default class Utils {
       const batchResults = await Promise.all(
         batch.map(async (element, batchIndex) => {
           const globalIndex = i + batchIndex;
+          
+          // 记录单个设备开始时间
+          const deviceStartTime = Date.now();
+          if (enableLogging) {
+            console.log(`开始加载设备 ${globalIndex + 1}/${totalItems}: ${element.type} (${element.equipmentName || '无名称'})`);
+          }
           
           // 提取业务属性
           const businessConfig = {
@@ -637,26 +651,66 @@ export default class Utils {
             case "pallet":
               const pallet = new Pallet(scene, businessConfig);
               pallet.updateParameters(element.parameters);
+              pallet.aisleNo = element.aisleNo;
               pallet.group.position.set(...element.position);
               pallet.group.rotation.set(...element.rotation);
               pallet.group.scale.set(...element.scale);
               pallet.group.__equipmentInstance = pallet;
+              if (element.locationIdMap) {
+                pallet._initStoragePositions({ map: element.locationIdMap });
+              }
               loadedDevice = pallet;
               break;
-            case "singleDeepShelf":
-              const singleDeepShelf = new SingleDeepShelf(scene, businessConfig);
-              singleDeepShelf.updateParameters(element.parameters);
-              singleDeepShelf.aisleNo = element.aisleNo;
-              singleDeepShelf.disChargePosition = element.disChargePosition;
-              singleDeepShelf.pickUpPosition = element.pickUpPosition;
-              singleDeepShelf.bindedEquipmentId = element.bindedEquipmentId;
-              singleDeepShelf.group.position.set(...element.position);
-              singleDeepShelf.group.rotation.set(...element.rotation);
-              singleDeepShelf.group.scale.set(...element.scale);
-              singleDeepShelf.group.__equipmentInstance = singleDeepShelf;
-              // 在设置完位置、旋转和缩放后，重新计算世界坐标
-              singleDeepShelf.calculateWorldPositions();
-              loadedDevice = singleDeepShelf;
+            case "ASRSShelf":
+              const AsrsShelf = new ASRSShelf(scene, businessConfig);
+              AsrsShelf.updateParameters(element.parameters);
+              AsrsShelf.aisleNo = element.aisleNo;
+              AsrsShelf.disChargePosition = element.disChargePosition;
+              AsrsShelf.pickUpPosition = element.pickUpPosition;
+              AsrsShelf.bindedEquipmentId = element.bindedEquipmentId;
+              AsrsShelf.group.position.set(...element.position);
+              AsrsShelf.group.rotation.set(...element.rotation);
+              AsrsShelf.group.scale.set(...element.scale);
+              AsrsShelf.group.__equipmentInstance = AsrsShelf;
+              if (element.locationIdMap) {
+                AsrsShelf._initStoragePositions({ map: element.locationIdMap });
+              }
+              AsrsShelf.calculateWorldPositions();
+              loadedDevice = AsrsShelf;
+              break;
+            case "palletShelf":
+              const palletShelf = new PalletShelf(scene, businessConfig);
+              palletShelf.updateParameters(element.parameters);
+              palletShelf.aisleNo = element.aisleNo;
+              palletShelf.disChargePosition = element.disChargePosition;
+              palletShelf.pickUpPosition = element.pickUpPosition;
+              palletShelf.bindedEquipmentId = element.bindedEquipmentId;
+              palletShelf.group.position.set(...element.position);
+              palletShelf.group.rotation.set(...element.rotation);
+              palletShelf.group.scale.set(...element.scale);
+              palletShelf.group.__equipmentInstance = palletShelf;
+              if (element.locationIdMap) {
+                palletShelf._initStoragePositions({ map: element.locationIdMap });
+              }
+              palletShelf.calculateWorldPositions();
+              loadedDevice = palletShelf;
+              break;
+            case "partitionShelf":
+              const partitionShelf = new PartitionShelf(scene, businessConfig);
+              partitionShelf.updateParameters(element.parameters);
+              partitionShelf.aisleNo = element.aisleNo;
+              partitionShelf.disChargePosition = element.disChargePosition;
+              partitionShelf.pickUpPosition = element.pickUpPosition;
+              partitionShelf.bindedEquipmentId = element.bindedEquipmentId;
+              partitionShelf.group.position.set(...element.position);
+              partitionShelf.group.rotation.set(...element.rotation);
+              partitionShelf.group.scale.set(...element.scale);
+              partitionShelf.group.__equipmentInstance = partitionShelf;
+              if (element.locationIdMap) {
+                partitionShelf._initStoragePositions({ map: element.locationIdMap });
+              }
+              partitionShelf.calculateWorldPositions();
+              loadedDevice = partitionShelf;
               break;
             case "rollerConveyor":
               const rollerConveyor = new RollerConveyor(scene, businessConfig);
@@ -709,7 +763,7 @@ export default class Utils {
               loadedDevice = roboticArm;
               break;
             case "textPrompt":
-              const textPrompt = new TextPrompt(element.parameters.text, scene, businessConfig);
+              const textPrompt = new TextPrompt(element.parameters.text, scene, element.parameters);
               textPrompt.updateParameters(element.parameters);
               textPrompt.group.position.set(...element.position);
               textPrompt.group.rotation.set(...element.rotation);
@@ -734,7 +788,19 @@ export default class Utils {
             if (draggableObjects && Array.isArray(draggableObjects)) {
               draggableObjects.push(loadedDevice.group);
             }
+            // 记录单个设备结束时间和耗时
+            const deviceEndTime = Date.now();
+            const deviceDuration = deviceEndTime - deviceStartTime;
+            if (enableLogging) {
+              console.log(`设备 ${globalIndex + 1}/${totalItems} 加载完成: ${element.type} (${element.equipmentName || '无名称'})，耗时: ${deviceDuration}ms`);
+            }
             return { device: loadedDevice.group, index: globalIndex };
+          }
+          // 记录单个设备结束时间和耗时（失败情况）
+          const deviceEndTime = Date.now();
+          const deviceDuration = deviceEndTime - deviceStartTime;
+          if (enableLogging) {
+            console.log(`设备 ${globalIndex + 1}/${totalItems} 加载失败: ${element.type} (${element.equipmentName || '无名称'})，耗时: ${deviceDuration}ms`);
           }
           return null;
         })
@@ -755,6 +821,14 @@ export default class Utils {
       
       // 释放事件循环，让UI有机会更新
       await new Promise(resolve => setTimeout(resolve, 0));
+    }
+
+    // 记录总结束时间和总耗时
+    const totalEndTime = Date.now();
+    const totalDuration = totalEndTime - totalStartTime;
+    if (enableLogging) {
+      console.log(`所有设备加载完成，总耗时: ${totalDuration}ms`);
+      console.log(`成功加载设备数量: ${loadedObjects.length}/${totalItems}`);
     }
 
     return loadedObjects;

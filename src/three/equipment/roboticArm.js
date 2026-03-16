@@ -2,9 +2,21 @@
 import { BaseEquipment } from "./baseEquipment";
 import * as THREE from "three";
 import gsap from 'gsap';
+import { v4 as uuidv4 } from 'uuid';
 import { registerGhostBox, unregisterGhostBox } from '../manger/containerManager';
 
 export default class RoboticArm extends BaseEquipment {
+    // 静态几何体缓存，避免重复创建相同的几何体
+    static geometryCache = {};
+
+    // 获取缓存的几何体或创建新的几何体
+    static getCachedGeometry(key, creator) {
+        if (!this.geometryCache[key]) {
+            this.geometryCache[key] = creator();
+        }
+        return this.geometryCache[key];
+    }
+
     constructor(scene, config = {}) {
         const fullConfig = {
             equipmentType: "ROBOTICARM",
@@ -153,6 +165,9 @@ export default class RoboticArm extends BaseEquipment {
         this.initialJ5AxisAngle = 76;
         this.initialJ6AxisAngle = 0;
 
+        // 机械臂角度
+        this.roboticArmAngle = 0;
+
         this._axisAngles = {
             J1AxisAngle: null,
             J2AxisAngle: null,
@@ -170,6 +185,7 @@ export default class RoboticArm extends BaseEquipment {
         this.preJ4AxisHeight = this.J4AxisHeight;// 用于检测小臂长度变化
         this.preEndEffectorHeight = this.endEffectorHeight;// 用于检测末端执行器高度变化
         this.preRoboticArmColor = this.roboticArmColor;// 用于检测颜色变化
+        this.preRoboticArmAngle = this.roboticArmAngle;// 用于检测机械臂角度变化
         // 用于检测初始姿态是否改变
         this.preInitialJ1AxisAngle = this.initialJ1AxisAngle;
         this.preInitialJ2AxisAngle = this.initialJ2AxisAngle;
@@ -198,7 +214,7 @@ export default class RoboticArm extends BaseEquipment {
         const crossbar03 = this._createBracketCrossbar(columnX, 0, Math.PI / 2);
         const crossbar04 = this._createBracketCrossbar(0 - columnX, 0, Math.PI / 2);
         this.parts.brackets.add(bracket01, bracketcolumn01, bracketcolumn02, bracketcolumn03,
-             bracketcolumn04, crossbar01, crossbar02, crossbar03, crossbar04);
+            bracketcolumn04, crossbar01, crossbar02, crossbar03, crossbar04);
 
         this.parts.bases = new THREE.Group();
         const base = this._createBase();
@@ -327,7 +343,7 @@ export default class RoboticArm extends BaseEquipment {
 
         // J1轴位于基座上方
         this.bones.base.add(this.bones.J1AxisJoint);
-        this.bones.J1AxisJoint.position.y =this.bracketHeight + this.baseHeight + this.J1AxisHeight / 2;
+        this.bones.J1AxisJoint.position.y = this.bracketHeight + this.baseHeight + this.J1AxisHeight / 2;
         this.bones.J1AxisJoint.add(this.parts.J1Axis);
         this.parts.J1Axis.position.y = 0; // 重置位置，由关节节点控制
 
@@ -351,7 +367,7 @@ export default class RoboticArm extends BaseEquipment {
         this.bones.upperArm.add(this.bones.J3AxisJoint);
         this.bones.J3AxisJoint.position.y = this.upperArmHeight + this.upperArmFrustumBottomLength + this.upperArmRadiusBottom1; // 定位到小臂末端
         this.bones.J3AxisJoint.add(this.parts.J3Axis);
-        this.parts.J3Axis.position.set(0, 0, 0); 
+        this.parts.J3Axis.position.set(0, 0, 0);
 
         // 小臂连接着J3轴
         this.bones.J3AxisJoint.add(this.bones.lowerArm);
@@ -407,7 +423,7 @@ export default class RoboticArm extends BaseEquipment {
         this.group.userData.upperArmHeight = this.upperArmHeight;// 大臂长度
         this.group.userData.J4AxisHeight = this.J4AxisHeight;// 小臂长度
         this.group.userData.endEffectorHeight = this.endEffectorHeight;// 末端执行器高度
-        this.group.userData.actionGroup = this.actionGroup;
+        this.group.userData.roboticArmColor = this.roboticArmColor;// 颜色
         this.group.name = "roboticArm";
         this.scene.add(this.group);
 
@@ -455,6 +471,11 @@ export default class RoboticArm extends BaseEquipment {
         if (params.actionGroup !== undefined) {
             this.actionGroup = params.actionGroup;
         }
+        if (params.roboticArmColor !== undefined) {
+            this.roboticArmColor = params.roboticArmColor;
+            this.shareMaterials.base.color.set(params.roboticArmColor);
+            this.shareMaterials.graspGripper.color.set(params.roboticArmColor);
+        }
 
         // 触发结构重建
         this._updateAllStructure();
@@ -465,6 +486,7 @@ export default class RoboticArm extends BaseEquipment {
         this.preUpperArmHeight = this.upperArmHeight;
         this.preEndEffectorHeight = this.endEffectorHeight;
         this.preJ4AxisHeight = this.J4AxisHeight;
+        this.preRoboticArmColor = this.roboticArmColor;
         this.preInitialJ1AxisAngle = this._axisAngles.J1AxisAngle;
         this.preInitialJ2AxisAngle = this._axisAngles.J2AxisAngle;
         this.preInitialJ3AxisAngle = this._axisAngles.J3AxisAngle;
@@ -508,23 +530,33 @@ export default class RoboticArm extends BaseEquipment {
             this._updateAllStructure();
             this.preJ4AxisHeight = this.J4AxisHeight;
         }
-        
+
         // 检测末端执行器高度
         if (this.endEffectorHeight !== this.preEndEffectorHeight) {
             this._updateAllStructure();
             this.preEndEffectorHeight = this.endEffectorHeight;
         }
 
+        // 检测机械臂颜色修改
         if (this.roboticArmColor !== this.preRoboticArmColor) {
             this.shareMaterials.base.color.set(this.roboticArmColor);
-            this._updateAllStructure();
+            // this.shareMaterials.graspGripper.color.set(this.roboticArmColor);
             this.preRoboticArmColor = this.roboticArmColor;
+        }
+
+        // 检测机械臂角度修改
+        if (this.roboticArmAngle !== this.preRoboticArmAngle) {
+            this.group.rotation.y = Math.PI * (this.roboticArmAngle / 180);
+            this.preRoboticArmAngle = this.roboticArmAngle;
         }
     }
 
     // 创建机械臂底座 bracket
     _createBracket01() {
-        const BracketGeometry = new THREE.BoxGeometry(this.bracketLength,  this.bracketHeight / 8, this.bracketWidth);
+        const key = `bracket01_${this.bracketLength}_${this.bracketHeight}_${this.bracketWidth}`;
+        const BracketGeometry = RoboticArm.getCachedGeometry(key, () => {
+            return new THREE.BoxGeometry(this.bracketLength, this.bracketHeight / 8, this.bracketWidth);
+        });
         const bracket = new THREE.Mesh(BracketGeometry, this.shareMaterials.bracket);
         bracket.position.set(0, this.bracketHeight, 0);
         return bracket;
@@ -532,7 +564,10 @@ export default class RoboticArm extends BaseEquipment {
 
     // 创建机械臂底座的立柱 bracket
     _createBracketcolumn(x, z) {
-        const BracketGeometry = new THREE.BoxGeometry(this.bracketLength / 8,  this.bracketHeight, this.bracketWidth / 8);
+        const key = `bracketcolumn_${this.bracketLength}_${this.bracketHeight}_${this.bracketWidth}`;
+        const BracketGeometry = RoboticArm.getCachedGeometry(key, () => {
+            return new THREE.BoxGeometry(this.bracketLength / 8, this.bracketHeight, this.bracketWidth / 8);
+        });
         const bracket = new THREE.Mesh(BracketGeometry, this.shareMaterials.bracket);
         bracket.position.set(x, this.bracketHeight / 2, z);
         return bracket;
@@ -540,7 +575,10 @@ export default class RoboticArm extends BaseEquipment {
 
     // 创建 bracket 交叉栏
     _createBracketCrossbar(x, z, rotationY) {
-        const CrossbarGeometry = new THREE.BoxGeometry(this.bracketLength - this.bracketLength / 8,  this.bracketHeight / 16, this.bracketWidth / 8);
+        const key = `bracketcrossbar_${this.bracketLength}_${this.bracketHeight}_${this.bracketWidth}`;
+        const CrossbarGeometry = RoboticArm.getCachedGeometry(key, () => {
+            return new THREE.BoxGeometry(this.bracketLength - this.bracketLength / 8, this.bracketHeight / 16, this.bracketWidth / 8);
+        });
         const crossbar = new THREE.Mesh(CrossbarGeometry, this.shareMaterials.bracket);
         crossbar.position.set(x, this.bracketHeight / 4, z);
         crossbar.rotation.set(0, rotationY, 0);
@@ -549,7 +587,7 @@ export default class RoboticArm extends BaseEquipment {
 
     // 创建基座
     _createBase() {
-        const BaseGeometry = new THREE.CylinderGeometry(this.baseRadius, this.baseRadius, this.baseHeight, 100, 150);
+        const BaseGeometry = new THREE.CylinderGeometry(this.baseRadius, this.baseRadius, this.baseHeight, 32, 16);
         const base = new THREE.Mesh(BaseGeometry, this.shareMaterials.base);
         base.position.set(0, this.baseHeight / 2, 0);
         return base;
@@ -557,7 +595,7 @@ export default class RoboticArm extends BaseEquipment {
 
     // 创建J1轴
     _createJ1Axis() {
-        const ShoulderGeometry = new THREE.CylinderGeometry(this.J1AxisRadiusTop, this.J1AxisRadiusBottom, this.J1AxisHeight, 100, 150);
+        const ShoulderGeometry = new THREE.CylinderGeometry(this.J1AxisRadiusTop, this.J1AxisRadiusBottom, this.J1AxisHeight, 32, 16);
         const shoulder = new THREE.Mesh(ShoulderGeometry, this.shareMaterials.base);
         shoulder.position.set(0, 0, 0); // 位置由关节节点控制
         return shoulder;
@@ -565,7 +603,7 @@ export default class RoboticArm extends BaseEquipment {
 
     // 创建肩部
     _createShoulders1() {
-        const ShoulderGeometry = new THREE.CylinderGeometry(this.shouldersRadiusTop1, this.shouldersRadiusBottom1, this.shouldersHeight1, 100, 150);
+        const ShoulderGeometry = new THREE.CylinderGeometry(this.shouldersRadiusTop1, this.shouldersRadiusBottom1, this.shouldersHeight1, 32, 16);
         const shoulder = new THREE.Mesh(ShoulderGeometry, this.shareMaterials.base);
         shoulder.position.set(0, 0, 0); // 位置由容器控制
         return shoulder;
@@ -573,7 +611,7 @@ export default class RoboticArm extends BaseEquipment {
 
     // 创建肩部
     _createShoulders2(x, rotationZ) {
-        const ShoulderGeometry = new THREE.CylinderGeometry(this.shouldersRadiusTop2, this.shouldersRadiusBottom2, this.shouldersHeight2, 100, 150);
+        const ShoulderGeometry = new THREE.CylinderGeometry(this.shouldersRadiusTop2, this.shouldersRadiusBottom2, this.shouldersHeight2, 32, 16);
         const shoulder = new THREE.Mesh(ShoulderGeometry, this.shareMaterials.base);
         shoulder.rotation.set(0, 0, rotationZ);
         shoulder.position.set(x, this.shouldersFrustumBottomWidth, 0);
@@ -646,12 +684,12 @@ export default class RoboticArm extends BaseEquipment {
 
     // 创建大臂1
     _createupperArm1() {
-        // 创建高分辨率的长方体几何体
-        const upperArmGeometry = new THREE.BoxGeometry(this.upperArmWidth, this.upperArmHeight, this.upperArmDepth, 16, 16, 16);
+        // 创建适当分辨率的长方体几何体
+        const upperArmGeometry = new THREE.BoxGeometry(this.upperArmWidth, this.upperArmHeight, this.upperArmDepth, 8, 8, 8);
 
         // 获取几何体的顶点位置
         const positions = upperArmGeometry.attributes.position;
-        
+
         // 圆角半径，确保不超过最小半边长的一半
         const minDimension = Math.min(this.upperArmWidth, this.upperArmHeight, this.upperArmDepth);
         const radius = Math.min(0.18, minDimension / 4); // 安全的圆角半径
@@ -660,47 +698,47 @@ export default class RoboticArm extends BaseEquipment {
         const halfWidth = this.upperArmWidth / 2;
         const halfHeight = this.upperArmHeight / 2;
         const halfLength = this.upperArmDepth / 2;
-        
+
         // 对每个顶点进行圆角处理
         for (let i = 0; i < positions.count; i++) {
             // 获取顶点坐标
             const vertexX = positions.getX(i);
             const vertexY = positions.getY(i);
             const vertexZ = positions.getZ(i);
-            
+
             // 计算顶点在每个维度上超出圆角区域的距离
             const dx = Math.abs(vertexX) - (halfWidth - radius);
             const dy = Math.abs(vertexY) - (halfHeight - radius);
             const dz = Math.abs(vertexZ) - (halfLength - radius);
-            
+
             // 如果顶点在圆角区域内
             if (dx > 0 || dy > 0 || dz > 0) {
                 // 确定顶点所在的圆角区域（长方体的面、边或角）
                 let vx = vertexX;
                 let vy = vertexY;
                 let vz = vertexZ;
-                
+
                 // 如果在X方向超出圆角区域
                 if (dx > 0) {
                     vx = Math.sign(vertexX) * (halfWidth - radius);
                 }
-                
+
                 // 如果在Y方向超出圆角区域
                 if (dy > 0) {
                     vy = Math.sign(vertexY) * (halfHeight - radius);
                 }
-                
+
                 // 如果在Z方向超出圆角区域
                 if (dz > 0) {
                     vz = Math.sign(vertexZ) * (halfLength - radius);
                 }
-                
+
                 // 计算从圆角圆心到顶点的向量
                 const nx = vertexX - vx;
                 const ny = vertexY - vy;
                 const nz = vertexZ - vz;
-                const length = Math.sqrt(nx*nx + ny*ny + nz*nz);
-                
+                const length = Math.sqrt(nx * nx + ny * ny + nz * nz);
+
                 // 如果长度大于0，进行圆角处理
                 if (length > 0) {
                     const ratio = radius / length;
@@ -713,11 +751,9 @@ export default class RoboticArm extends BaseEquipment {
                 }
             }
         }
-        
+
         // 更新几何体的法线和边界信息
         upperArmGeometry.computeVertexNormals();
-        upperArmGeometry.computeBoundingBox();
-        upperArmGeometry.computeBoundingSphere();
 
         const upperArm = new THREE.Mesh(upperArmGeometry, this.shareMaterials.base);
         upperArm.position.set(0, 0, 0); // 位置由容器控制
@@ -735,7 +771,7 @@ export default class RoboticArm extends BaseEquipment {
 
     // 创建大臂3
     _createupperArm3(x, rotationZ) {
-        const lowerArmGeometry = new THREE.CylinderGeometry(this.upperArmRadiusTop1, this.upperArmRadiusBottom1, this.upperArmHeight1, 100, 150);
+        const lowerArmGeometry = new THREE.CylinderGeometry(this.upperArmRadiusTop1, this.upperArmRadiusBottom1, this.upperArmHeight1, 32, 16);
         const upperArm = new THREE.Mesh(lowerArmGeometry, this.shareMaterials.base);
         upperArm.rotation.set(0, 0, rotationZ);
         upperArm.position.set(x, this.upperArmHeight / 2 + this.upperArmFrustumBottomLength + this.upperArmRadiusBottom1, 0);
@@ -744,7 +780,7 @@ export default class RoboticArm extends BaseEquipment {
 
     // 创建J3轴
     _createJ3Axis() {
-        const wristGeometry = new THREE.CylinderGeometry(this.J3AxisRadius, this.J3AxisRadius, this.J3AxisHeight, 100, 150);
+        const wristGeometry = new THREE.CylinderGeometry(this.J3AxisRadius, this.J3AxisRadius, this.J3AxisHeight, 32, 16);
         const wrist = new THREE.Mesh(wristGeometry, this.shareMaterials.base);
         wrist.rotation.set(0, 0, Math.PI / 2);
         wrist.position.set(0, 0, 0); // 位置由关节节点控制
@@ -753,7 +789,7 @@ export default class RoboticArm extends BaseEquipment {
 
     // 创建小臂1
     _createLowerArm1() {
-        const lowerArmGeometry = new THREE.CylinderGeometry(this.lowerArmRadius, this.lowerArmRadius, this.lowerArmHeight, 100, 150);
+        const lowerArmGeometry = new THREE.CylinderGeometry(this.lowerArmRadius, this.lowerArmRadius, this.lowerArmHeight, 32, 16);
         const lowerArm = new THREE.Mesh(lowerArmGeometry, this.shareMaterials.base);
         // lowerArm.rotation.set(0, 0, rotationZ);
         // lowerArm.position.set(x, this.lowerArmHeight / 2 + this.lowerArmRadiusBottom1, 0);
@@ -764,58 +800,58 @@ export default class RoboticArm extends BaseEquipment {
     _createJ4Axis01() {
         // 创建工业机械臂风格的平滑长方体关节形状
         const radius = 0.18; // 圆角半径
-        
-        // 创建高分辨率的长方体几何体
-        const J4AxisGeometry = new THREE.BoxGeometry(this.J4AxisWidth, this.J4AxisHeight, this.J4AxisLength, 16, 16, 16);
-        
+
+        // 创建适当分辨率的长方体几何体
+        const J4AxisGeometry = new THREE.BoxGeometry(this.J4AxisWidth, this.J4AxisHeight, this.J4AxisLength, 8, 8, 8);
+
         // 获取几何体的顶点位置
         const positions = J4AxisGeometry.attributes.position;
-        
+
         // 计算长方体各维度的半长
         const halfWidth = this.J4AxisWidth / 2;
         const halfHeight = this.J4AxisHeight / 2;
         const halfLength = this.J4AxisLength / 2;
-        
+
         // 对每个顶点进行圆角处理
         for (let i = 0; i < positions.count; i++) {
             // 获取顶点坐标
             const vertexX = positions.getX(i);
             const vertexY = positions.getY(i);
             const vertexZ = positions.getZ(i);
-            
+
             // 计算顶点在每个维度上超出圆角区域的距离
             const dx = Math.abs(vertexX) - (halfWidth - radius);
             const dy = Math.abs(vertexY) - (halfHeight - radius);
             const dz = Math.abs(vertexZ) - (halfLength - radius);
-            
+
             // 如果顶点在圆角区域内
             if (dx > 0 || dy > 0 || dz > 0) {
                 // 确定顶点所在的圆角区域（长方体的面、边或角）
                 let vx = vertexX;
                 let vy = vertexY;
                 let vz = vertexZ;
-                
+
                 // 如果在X方向超出圆角区域
                 if (dx > 0) {
                     vx = Math.sign(vertexX) * (halfWidth - radius);
                 }
-                
+
                 // 如果在Y方向超出圆角区域
                 if (dy > 0) {
                     vy = Math.sign(vertexY) * (halfHeight - radius);
                 }
-                
+
                 // 如果在Z方向超出圆角区域
                 if (dz > 0) {
                     vz = Math.sign(vertexZ) * (halfLength - radius);
                 }
-                
+
                 // 计算从圆角圆心到顶点的向量
                 const nx = vertexX - vx;
                 const ny = vertexY - vy;
                 const nz = vertexZ - vz;
-                const length = Math.sqrt(nx*nx + ny*ny + nz*nz);
-                
+                const length = Math.sqrt(nx * nx + ny * ny + nz * nz);
+
                 // 如果长度大于0，进行圆角处理
                 if (length > 0) {
                     const ratio = radius / length;
@@ -828,12 +864,10 @@ export default class RoboticArm extends BaseEquipment {
                 }
             }
         }
-        
-        // 更新几何体的法线和边界信息
+
+        // 更新几何体的法线
         J4AxisGeometry.computeVertexNormals();
-        J4AxisGeometry.computeBoundingBox();
-        J4AxisGeometry.computeBoundingSphere();
-        
+
         // 创建网格
         const J4Axis = new THREE.Mesh(J4AxisGeometry, this.shareMaterials.base);
         J4Axis.rotation.set(0, 0, 0);
@@ -852,7 +886,7 @@ export default class RoboticArm extends BaseEquipment {
 
     // 创建腕部
     _createWrist02(x, rotationZ) {
-        const wristGeometry = new THREE.CylinderGeometry(this.wristRadiusTop, this.wristRadiusBottom, this.wristHeight, 100, 150);
+        const wristGeometry = new THREE.CylinderGeometry(this.wristRadiusTop, this.wristRadiusBottom, this.wristHeight, 32, 16);
         const wrist = new THREE.Mesh(wristGeometry, this.shareMaterials.base);
         wrist.rotation.set(0, 0, rotationZ);
         wrist.position.set(x, this.wristFrustumHeight + this.wristHeight * 2, 0);
@@ -861,7 +895,7 @@ export default class RoboticArm extends BaseEquipment {
 
     // 创建J5轴
     _createJ5Axis() {
-        const J5AxisGeometry = new THREE.CylinderGeometry(this.J5AxisRadius, this.J5AxisRadius, this.J5AxisHeight, 100, 150);
+        const J5AxisGeometry = new THREE.CylinderGeometry(this.J5AxisRadius, this.J5AxisRadius, this.J5AxisHeight, 32, 16);
         const J5Axis = new THREE.Mesh(J5AxisGeometry, this.shareMaterials.base);
         J5Axis.rotation.set(0, 0, Math.PI / 2);
         J5Axis.position.set(0, 0, 0); // 位置由关节节点控制
@@ -870,15 +904,15 @@ export default class RoboticArm extends BaseEquipment {
 
     // 创建末端执行器
     _createEndEffector() {
-        const endEffectorGeometry = new THREE.CylinderGeometry(this.endEffectorRadiusTop, this.endEffectorRadiusBottom, this.endEffectorHeight, 100, 150);
+        const endEffectorGeometry = new THREE.CylinderGeometry(this.endEffectorRadiusTop, this.endEffectorRadiusBottom, this.endEffectorHeight, 32, 16);
         const endEffector = new THREE.Mesh(endEffectorGeometry, this.shareMaterials.base);
         endEffector.position.set(0, 0, 0); // 位置由容器控制
         return endEffector;
     }
-    
+
     // 创建大转轴
     _createBigAxis() {
-        const axisGeometry = new THREE.CylinderGeometry(this.bigAxisRadius, this.bigAxisRadius, this.bigAxisHeight, 100, 150);
+        const axisGeometry = new THREE.CylinderGeometry(this.bigAxisRadius, this.bigAxisRadius, this.bigAxisHeight, 32, 16);
         const bigAxis = new THREE.Mesh(axisGeometry, this.shareMaterials.bracket);
         bigAxis.position.set(0, 0, 0); // 位置由关节节点控制
         return bigAxis;
@@ -886,7 +920,7 @@ export default class RoboticArm extends BaseEquipment {
 
     // 创建J6轴
     _createJ6Axis() {
-        const axisGeometry = new THREE.CylinderGeometry(this.j6AxisRadius, this.j6AxisRadius, this.j6AxisHeight, 100, 150);
+        const axisGeometry = new THREE.CylinderGeometry(this.j6AxisRadius, this.j6AxisRadius, this.j6AxisHeight, 32, 16);
         const j6Axis = new THREE.Mesh(axisGeometry, this.shareMaterials.bracket);
         j6Axis.position.set(0, 0, 0); // 位置由关节节点控制
         return j6Axis;
@@ -943,7 +977,7 @@ export default class RoboticArm extends BaseEquipment {
 
     // 控制J1轴旋转
     rotateJ1Axis(angle) {
-        this.bones.J1AxisJoint.rotation.y = Math.PI * (angle / 180); // 绕X轴旋转
+        this.bones.J1AxisJoint.rotation.y = Math.PI * (angle / 180); // 绕Y轴旋转
         this._axisAngles.J1AxisAngle = angle;
     }
 
@@ -987,67 +1021,67 @@ export default class RoboticArm extends BaseEquipment {
     }
 
     // ========== GSAP 动画接口 ==========
-    
+
     // 获取J1轴角度（用于 GSAP 控制）
     get J1AxisAngle() {
         return (this.bones.J1AxisJoint.rotation.y * 180) / Math.PI;
     }
-    
+
     // 设置J1轴角度（GSAP 会调用 setter）
     set J1AxisAngle(value) {
         this.bones.J1AxisJoint.rotation.y = (value * Math.PI) / 180;
     }
-    
+
     // 获取J1轴角度（用于 GSAP 控制）
     get J2AxisAngle() {
         return (this.bones.J2AxisJoint.rotation.x * 180) / Math.PI;
     }
-    
+
     // 设置J2轴角度（GSAP 会调用 setter）
     set J2AxisAngle(value) {
         this.bones.J2AxisJoint.rotation.x = (value * Math.PI) / 180;
     }
-    
+
     // 获取J3轴角度（用于 GSAP 控制）
     get J3AxisAngle() {
         return (this.bones.J3AxisJoint.rotation.x * 180) / Math.PI;
     }
-    
+
     // 设置J3轴角度（GSAP 会调用 setter）
     set J3AxisAngle(value) {
         this.bones.J3AxisJoint.rotation.x = (value * Math.PI) / 180;
     }
-    
+
     // 获取J4轴角度（用于 GSAP 控制）
     get J4AxisAngle() {
         return (this.bones.J4AxisJoint.rotation.y * 180) / Math.PI;
     }
-    
+
     // 设置J4轴角度（GSAP 会调用 setter）
     set J4AxisAngle(value) {
         this.bones.J4AxisJoint.rotation.y = (value * Math.PI) / 180;
     }
-        
+
     // 获取J5轴角度（用于 GSAP 控制）
     get J5AxisAngle() {
         return (this.bones.J5AxisJoint.rotation.x * 180) / Math.PI;
     }
-    
+
     // 设置J5轴角度（GSAP 会调用 setter）
     set J5AxisAngle(value) {
         this.bones.J5AxisJoint.rotation.x = (value * Math.PI) / 180;
     }
-        
+
     // 获取J6轴角度（用于 GSAP 控制）
     get J6AxisAngle() {
         return (this.bones.J6AxisJoint.rotation.y * 180) / Math.PI;
     }
-    
+
     // 设置J6轴角度（GSAP 会调用 setter）
     set J6AxisAngle(value) {
         this.bones.J6AxisJoint.rotation.y = (value * Math.PI) / 180;
     }
-    
+
     setInitialPose() {
         this.setPose({
             j1AxisAngle: this.initialJ1AxisAngle,
@@ -1064,7 +1098,7 @@ export default class RoboticArm extends BaseEquipment {
         this.group.userData.initialJ5AxisAngle = this.initialJ5AxisAngle;
         this.group.userData.initialJ6AxisAngle = this.initialJ6AxisAngle;
     }
-    
+
     // 使用 GSAP 控制J1轴旋转
     gsapRotateJ1Axis(targetAngle, duration = 0.3, ease = "power1.inOut") {
         return gsap.to(this, {
@@ -1073,7 +1107,7 @@ export default class RoboticArm extends BaseEquipment {
             ease: ease
         });
     }
-    
+
     // 使用 GSAP 控制J2轴旋转
     gsapRotateJ2Axis(targetAngle, duration = 1, ease = "power1.inOut") {
         return gsap.to(this, {
@@ -1082,7 +1116,7 @@ export default class RoboticArm extends BaseEquipment {
             ease: ease
         });
     }
-    
+
     // 使用 GSAP 控制J3轴旋转
     gsapRotateJ3Axis(targetAngle, duration = 1, ease = "power1.inOut") {
         return gsap.to(this, {
@@ -1091,7 +1125,7 @@ export default class RoboticArm extends BaseEquipment {
             ease: ease
         });
     }
-    
+
     // 使用 GSAP 控制J4轴旋转
     gsapRotateJ4Axis(targetAngle, duration = 1, ease = "power1.inOut") {
         return gsap.to(this, {
@@ -1118,7 +1152,7 @@ export default class RoboticArm extends BaseEquipment {
             ease: ease
         });
     }
-    
+
     // 使用 GSAP 控制多个关节同时运动
     gsapSetPose(pose, duration = 1, ease = "power1.inOut") {
         return gsap.to(this, {
@@ -1127,12 +1161,12 @@ export default class RoboticArm extends BaseEquipment {
             J3AxisAngle: pose.J3AxisAngle,
             J4AxisAngle: pose.J4AxisAngle,
             J5AxisAngle: pose.J5AxisAngle,
-            J6AxisAngle: pose.J6AxisAngle,  
+            J6AxisAngle: pose.J6AxisAngle,
             duration: duration,
             ease: ease
         });
     }
-    
+
     // 吸附箱子到机械臂抓手上
     attachBox(box) {
         if (!box || (!this.parts.adsorptionGripper && !this.parts.graspGripper)) {
@@ -1174,14 +1208,14 @@ export default class RoboticArm extends BaseEquipment {
     }
 
     // 释放箱子
-    releaseBox(targetWorldPosition = null) {
+    releaseBox(targetWorldPosition = null, targetWorldQuaternion = null) {
         if (!this._currentBox) {
             console.warn("没有吸附的箱子");
             return null;
         }
 
         const box = this._currentBox;
-        
+
         // 保存当前世界变换
         box.updateMatrixWorld();
         const worldMatrix = box.matrixWorld.clone();
@@ -1192,6 +1226,10 @@ export default class RoboticArm extends BaseEquipment {
         // 如果指定了目标位置，将箱子移动到该位置
         if (targetWorldPosition) {
             box.position.copy(targetWorldPosition);
+            // 如果指定了目标旋转，应用目标旋转
+            if (targetWorldQuaternion) {
+                box.quaternion.copy(targetWorldQuaternion);
+            }
         } else {
             // 否则保持当前世界位置
             box.matrix.copy(worldMatrix);
@@ -1238,7 +1276,7 @@ export default class RoboticArm extends BaseEquipment {
         let boxLength = 4.0; // 默认长度
         let boxWidth = 3.0;  // 默认宽度
         let boxHeight = 2.0; // 默认高度
-        
+
         // 根据箱子类型获取真实尺寸
         if (originalBox.group && originalBox.group.name === 'carton') {
             boxLength = originalBox.cartonLength || 6.0;
@@ -1303,8 +1341,16 @@ export default class RoboticArm extends BaseEquipment {
                 }
             });
         } else if (originalBox.clone) {
+            // 临时保存userData，避免循环引用
+            const originalUserData = originalBox.userData;
+            originalBox.userData = {};
+
             // 直接克隆原始对象
             const clonedBox = originalBox.clone();
+
+            // 恢复原始userData
+            originalBox.userData = originalUserData;
+
             // 确保克隆对象完全不可见
             clonedBox.visible = false;
             if (clonedBox.material) {
@@ -1351,22 +1397,22 @@ export default class RoboticArm extends BaseEquipment {
     // 使用 GSAP 时间线创建复杂动作序列
     gsapComplexAction(actionSequence, baseDuration = 1) {
         const tl = gsap.timeline();
-        
+
         actionSequence.forEach((action, index) => {
             const duration = action.duration || baseDuration;
             const delay = action.delay || 0;
-            
+
             // 第一个动作直接从时间线开始处执行，后面的动作默认在前一个动作结束后执行
             // 如果有delay，就在前一个动作结束后延迟delay秒开始
-            let position = "";
+            let position;
             if (index === 0) {
                 // 第一个动作，如果有delay就从delay秒开始
-                position = delay > 0 ? `${delay}` : "";
+                position = delay > 0 ? `${delay}` : 0;
             } else {
                 // 后续动作，在前一个动作结束后延迟delay秒开始
-                position = delay > 0 ? `+=${delay}` : "";
+                position = delay > 0 ? `+=${delay}` : ">";
             }
-                        
+
             if (action.type === 'J1AxisAngle') {
                 tl.add(this.gsapRotateJ1Axis(action.angle, duration, action.ease), position);
             } else if (action.type === 'J2AxisAngle') {
@@ -1374,7 +1420,7 @@ export default class RoboticArm extends BaseEquipment {
             } else if (action.type === 'J3AxisAngle') {
                 tl.add(this.gsapRotateJ3Axis(action.angle, duration, action.ease), position);
             } else if (action.type === 'J4AxisAngle') {
-                tl.add(this.gsapRotateJ4Axis(action.angle, duration, action.ease), position);   
+                tl.add(this.gsapRotateJ4Axis(action.angle, duration, action.ease), position);
             } else if (action.type === 'J5AxisAngle') {
                 tl.add(this.gsapRotateJ5Axis(action.angle, duration, action.ease), position);
             } else if (action.type === 'J6AxisAngle') {
@@ -1386,7 +1432,7 @@ export default class RoboticArm extends BaseEquipment {
                 tl.add(() => {
                     this.createGhostBox(action.box);
                 }, position);
-                
+
                 // 第二步：执行吸附动作（在同一时间点执行）
                 tl.add(() => {
                     this.attachBox(action.box);
@@ -1394,15 +1440,480 @@ export default class RoboticArm extends BaseEquipment {
             } else if (action.type === 'release') {
                 // 在动作序列中添加释放动作，并且释放幽灵箱子
                 tl.add(() => {
-                    this.releaseBox(action.targetPosition);
+                    this.releaseBox(action.targetPosition, action.targetQuaternion);
                 }, position);
-                                
+
                 tl.add(() => {
                     this.removeGhostBox();
                 }, position);
             }
         });
-        
+
+        // 自动播放动画
+        tl.play();
+
         return tl;
+    }
+
+    // 绑定托盘
+    bindPallet(pallet) {
+        if (!this._pallets) {
+            this._pallets = [];
+        }
+
+        // 检查托盘是否已经被其他机械臂绑定
+        if (pallet._boundToRoboticArm && pallet._boundToRoboticArm !== this.equipmentId) {
+            console.warn('托盘已被其他机械臂绑定');
+            return null;
+        }
+
+        // 检查托盘是否已经绑定到当前机械臂
+        const existingIndex = this._pallets.findIndex(p => p.pallet === pallet);
+        if (existingIndex === -1) {
+            const palletData = {
+                pallet: pallet,
+                position: new THREE.Vector3(),
+                id: `pallet-` + uuidv4(),
+            };
+
+            if (pallet.group) {
+                pallet.group.updateMatrixWorld();
+                pallet.group.getWorldPosition(palletData.position);
+            }
+
+            // 标记托盘已绑定到当前机械臂
+            pallet._boundToRoboticArm = this.equipmentId;
+
+            this._pallets.push(palletData);
+
+            return pallet.equipmentId;
+        }
+
+        // 托盘已经绑定到当前机械臂，返回现有ID
+        console.warn('托盘已绑定到当前机械臂');
+        // return this._pallets[existingIndex].id;
+        return pallet.equipmentId;
+    }
+
+    // 解绑托盘
+    unbindPallet(palletId) {
+        if (this._pallets) {
+            // 找到要解绑的托盘
+            const palletToUnbind = this._pallets.find(p => p.id === palletId);
+            if (palletToUnbind) {
+                // 清除托盘上的绑定标记
+                if (palletToUnbind.pallet) {
+                    delete palletToUnbind.pallet._boundToRoboticArm;
+                }
+            }
+            // 从绑定列表中移除
+            this._pallets = this._pallets.filter(p => p.id !== palletId);
+        }
+    }
+
+    // 获取所有绑定的托盘
+    getBoundPallets() {
+        return this._pallets || [];
+    }
+
+    // 根据ID获取托盘
+    getPalletById(palletId) {
+        if (!this._pallets) return null;
+        return this._pallets.find(p => p.pallet.equipmentId === palletId);
+    }
+
+    // 逆运动学计算
+    inverseKinematics(targetPosition, container = null, targetRotation = null) {
+        try {
+            // 计算机械臂基座到目标点的向量
+            const basePosition = new THREE.Vector3();
+            if (this.bones && this.bones.base) {
+                this.bones.base.updateMatrixWorld();
+                this.bones.base.getWorldPosition(basePosition);
+            } else {
+                console.warn('Bones not initialized');
+                return null;
+            }
+
+            const upperArmLength = this.J2AxisRadius + this.upperArmHeight + this.J3AxisRadius; // 大臂长度
+            const lowerArmLength = this.lowerArmRadius + this.J4AxisHeight + this.J5AxisHeight; // 小臂长度
+            const endEffectorLength = this.endEffectorHeight + this.bigAxisHeight + this.graspGripperHeight; // 末端执行器长度（不包括抓手）
+
+            // 大臂坐标
+            const upperArm = new THREE.Vector3();
+            if (this.bones && this.bones.upperArm) {
+                this.bones.upperArm.updateMatrixWorld();
+                this.bones.upperArm.getWorldPosition(upperArm);
+            }
+
+            // 目标位置坐标（调整后的位置，考虑末端执行器长度）
+            const adjustedTargetPosition = new THREE.Vector3(
+                targetPosition.x,
+                targetPosition.y + endEffectorLength,
+                targetPosition.z
+            );
+
+            // 计算大臂到调整后目标位置的向量
+            const adjustedDirection = new THREE.Vector3().subVectors(adjustedTargetPosition, upperArm);
+            const distance = adjustedDirection.length();
+
+            // 计算机械臂基座到调整后目标点的向量
+            const baseToAdjustedTarget = new THREE.Vector3().subVectors(adjustedTargetPosition, basePosition);
+
+            // 计算J1轴角度（水平方向）- 考虑机械臂和取料位的相对位置
+            // 同时考虑机械臂整体旋转角度
+            const J1Angle = Math.atan2(baseToAdjustedTarget.x, baseToAdjustedTarget.z) * 180 / Math.PI;
+
+            // 减去机械臂整体旋转角度，确保计算出的角度是相对于机械臂当前旋转状态的
+            const adjustedForArmRotation = J1Angle - this.roboticArmAngle;
+
+            // 调整J1角度,限制J1角度在-180到180度之间，确保机械臂在工作范围内
+            const normalizedJ1Angle = ((adjustedForArmRotation % 360) + 360) % 360;
+            const adjustedJ1Angle = normalizedJ1Angle > 180 ? normalizedJ1Angle - 360 : normalizedJ1Angle;
+
+            // 计算J2和J3轴角度（垂直平面）
+            const horizontalDistance = Math.sqrt(adjustedDirection.x * adjustedDirection.x + adjustedDirection.z * adjustedDirection.z);
+            const verticalDistance = adjustedDirection.y;
+
+            // // 判断三边是否能组成三角形
+            // const canFormTriangle = 
+            //     (upperArmLength + lowerArmLength > distance) &&
+            //     (upperArmLength + distance > lowerArmLength) &&
+            //     (lowerArmLength + distance > upperArmLength);
+
+            // if (!canFormTriangle) {
+            //     console.warn('Cannot form triangle with given lengths', upperArmLength, lowerArmLength, distance);
+            //     return null;
+            // }
+
+            let J2Angle, J3Angle, J4Angle, J5Angle, J6Angle;
+
+            // 计算竖直方向与两点连线之间的角度
+            const verticalToTargetAngle = 90 - Math.atan2(verticalDistance, horizontalDistance) * 180 / Math.PI;
+
+            // 使用余弦定理计算大臂与两点连线之间的角度
+            const cosUpperArmToTarget = (upperArmLength * upperArmLength + distance * distance - lowerArmLength * lowerArmLength) / (2 * upperArmLength * distance);
+            const upperArmToTargetAngle = Math.acos(Math.max(-1, Math.min(1, cosUpperArmToTarget))) * 180 / Math.PI;
+
+            // J2是竖直方向和两点之间的连线的角度减去大臂和两点之间的连线的角度
+            J2Angle = verticalToTargetAngle - upperArmToTargetAngle;
+
+            // 使用余弦定理计算J3轴角度（大臂和小臂之间的角度）
+            const cosJ3 = (upperArmLength * upperArmLength + lowerArmLength * lowerArmLength - distance * distance) / (2 * upperArmLength * lowerArmLength);
+            J3Angle = 180 - Math.acos(Math.max(-1, Math.min(1, cosJ3))) * 180 / Math.PI;
+
+            // 调整J2和J3角度，确保机械臂在工作范围内
+            if (J2Angle < -90) {
+                J2Angle += 180;
+                J3Angle = -J3Angle;
+            }
+
+            // 计算J5轴角度（腕部），始终保持竖直向下
+            J5Angle = 180 - (J2Angle + J3Angle);
+
+            // 计算J4轴角度（小臂旋转）- 保持末端执行器朝向目标
+            J4Angle = Math.atan2(baseToAdjustedTarget.x, baseToAdjustedTarget.z) * 180 / Math.PI - J1Angle;
+
+            // 计算J6轴角度（末端执行器旋转）- 根据容器尺寸和旋转角度调整，确保长对长、宽对宽
+            J6Angle = 0;
+            if (targetRotation) {
+                // 如果传入了目标旋转（托盘的旋转），直接使用
+                const targetEuler = new THREE.Euler().setFromQuaternion(targetRotation);
+                let containerRotation = targetEuler.y * 180 / Math.PI;
+                containerRotation = ((containerRotation % 360) + 360) % 360;
+                
+                // 考虑末端执行器在场景中的实际旋转角度
+                let endEffectorRotation = 0;
+                if (this.bones && this.bones.endEffector) {
+                    try {
+                        const endEffectorWorldRotation = new THREE.Euler();
+                        if (typeof this.bones.endEffector.updateMatrixWorld === 'function') {
+                            this.bones.endEffector.updateMatrixWorld();
+                        }
+                        if (typeof this.bones.endEffector.getWorldRotation === 'function') {
+                            this.bones.endEffector.getWorldRotation(endEffectorWorldRotation);
+                            endEffectorRotation = endEffectorWorldRotation.y * 180 / Math.PI;
+                            endEffectorRotation = ((endEffectorRotation % 360) + 360) % 360;
+                        }
+                    } catch (error) {
+                        endEffectorRotation = 0;
+                    }
+                }
+                
+                const rotationDifference = containerRotation - endEffectorRotation;
+                J6Angle = adjustedJ1Angle - 90 - rotationDifference;
+                
+                J6Angle = ((J6Angle % 360) + 360) % 360;
+                if (J6Angle > 180) {
+                    J6Angle -= 360;
+                }
+            } else if (container) {
+                // 获取容器尺寸
+                const containerLength = container.cartonLength || container.length || 4;
+                const containerWidth = container.cartonWidth || container.width || 3;
+                
+                // 获取末端执行器尺寸
+                const endEffectorLength = this.adsorptionGripperLength || 4;
+                const endEffectorWidth = this.adsorptionGripperWidth || 3;
+                
+                // 检查末端执行器的长边是否与容器的长边方向一致
+                const containerIsLonger = containerLength > containerWidth;
+                const endEffectorIsLonger = endEffectorLength > endEffectorWidth;
+                
+                // 基础旋转角度：如果方向不一致，需要旋转90度
+                let baseRotation = 0;
+                if (containerIsLonger !== endEffectorIsLonger) {
+                    baseRotation = 90;
+                }
+                
+                // 考虑容器在场景中的实际旋转角度
+                let containerRotation = 0;
+                if (container.group && container.group.rotation) {
+                    // 将弧度转换为角度
+                    containerRotation = container.group.rotation.y * 180 / Math.PI;
+                    // 标准化角度到0-360度
+                    containerRotation = ((containerRotation % 360) + 360) % 360;
+                }
+                
+                // 考虑末端执行器在场景中的实际旋转角度
+                let endEffectorRotation = 0;
+                if (this.bones && this.bones.endEffector) {
+                    try {
+                        // 获取末端执行器的世界旋转角度
+                        const endEffectorWorldRotation = new THREE.Euler();
+                        if (typeof this.bones.endEffector.updateMatrixWorld === 'function') {
+                            this.bones.endEffector.updateMatrixWorld();
+                        }
+                        if (typeof this.bones.endEffector.getWorldRotation === 'function') {
+                            this.bones.endEffector.getWorldRotation(endEffectorWorldRotation);
+                            // 将弧度转换为角度
+                            endEffectorRotation = endEffectorWorldRotation.y * 180 / Math.PI;
+                            // 标准化角度到0-360度
+                            endEffectorRotation = ((endEffectorRotation % 360) + 360) % 360;
+                        } else if (this.bones.endEffector.rotation) {
+                            // 如果没有getWorldRotation方法，使用本地旋转
+                            endEffectorRotation = this.bones.endEffector.rotation.y * 180 / Math.PI;
+                            // 标准化角度到0-360度
+                            endEffectorRotation = ((endEffectorRotation % 360) + 360) % 360;
+                        }
+                    } catch (error) {
+                        console.warn('Error getting end effector rotation:', error);
+                        // 发生错误时使用默认值
+                        endEffectorRotation = 0;
+                    }
+                }
+                
+                // 计算角度差
+                const rotationDifference = containerRotation - endEffectorRotation;
+                
+                // 结合基础旋转和角度差，计算最终的J6Angle
+                J6Angle = baseRotation + rotationDifference;
+                
+                // 标准化角度到-180到180度
+                J6Angle = ((J6Angle % 360) + 360) % 360;
+                if (J6Angle > 180) {
+                    J6Angle -= 360;
+                }
+            }
+
+            // 限制角度范围，避免过度旋转
+            J2Angle = Math.max(-180, Math.min(180, J2Angle));
+            J3Angle = Math.max(-180, Math.min(180, J3Angle));
+            J5Angle = Math.max(-180, Math.min(180, J5Angle));
+            J4Angle = Math.max(-180, Math.min(180, J4Angle));
+            J6Angle = Math.max(-180, Math.min(180, J6Angle));
+
+            return {
+                J1AxisAngle: adjustedJ1Angle,
+                J2AxisAngle: J2Angle,
+                J3AxisAngle: J3Angle,
+                J4AxisAngle: J4Angle,
+                J5AxisAngle: J5Angle,
+                J6AxisAngle: J6Angle
+            };
+        } catch (error) {
+            console.error('Error in inverse kinematics calculation:', error);
+            return null;
+        }
+    }
+
+    // 生成码垛动作序列
+    generatePalletizingSequence(pickupPosition, container, layerIndex, columnIndex, rowIndex, palletId) {
+        let targetPallet;
+
+        if (palletId) {
+            // 根据ID获取托盘
+            const palletData = this.getPalletById(palletId);
+            if (!palletData) {
+                console.warn('Pallet with id', palletId, 'not found');
+                return null;
+            }
+            targetPallet = palletData.pallet;
+        } else if (this._pallets && this._pallets.length > 0) {
+            // 使用第一个绑定的托盘
+            targetPallet = this._pallets[0].pallet;
+        } else {
+            console.warn('No pallet bound');
+            return null;
+        }
+
+        // 计算取料位姿态
+        const pickupPose = this.inverseKinematics(pickupPosition, container);
+        if (!pickupPose) {
+            console.warn('Pickup position out of reach');
+            return null;
+        }
+
+        // 计算取料位上方的位置
+        const pickupPositionAbove = new THREE.Vector3(
+            pickupPosition.x,
+            pickupPosition.y + 4,
+            pickupPosition.z
+        );
+
+        // 计算取料位上方的姿态
+        const pickupPoseAbove = this.inverseKinematics(pickupPositionAbove, container);
+        if (!pickupPoseAbove) {
+            console.warn('Pickup position above out of reach');
+            return null;
+        }
+
+        // 使用传入的层列排参数
+        const level = layerIndex;
+        const column = columnIndex;
+        const row = rowIndex;
+        
+        // 检查指定位置是否空闲
+        const storagePositions = targetPallet.storagePositions || [];
+        const targetPosition = storagePositions.find(pos => 
+            pos.level === level && pos.column === column && pos.row === row
+        );
+        
+        if (!targetPosition) {
+            console.warn('Invalid storage position:', { level, column, row });
+            return null;
+        }
+        
+        if (targetPosition.status !== 'empty') {
+            console.warn('Storage position is not empty:', { level, column, row });
+            return null;
+        }
+        
+        // 计算放料位（直接使用库位的worldY，不需要再加container.cartonHeight）
+        const positionObj = targetPallet.getStorageWorldPosition(level, column, row);
+        
+        const dropPosition = new THREE.Vector3(
+            positionObj.worldX, positionObj.worldY, positionObj.worldZ
+        );
+
+        const dropPosition1 = new THREE.Vector3(
+            dropPosition.x,
+            dropPosition.y + container.cartonHeight,
+            dropPosition.z
+        );
+
+        // 获取目标位置的旋转（托盘的旋转）
+        const targetQuaternion = positionObj.quaternion || targetPallet.getRotationQuaternion();
+
+        // 计算放料位姿态（传入目标旋转，使J6轴与托盘角度一致）
+        const dropPose = this.inverseKinematics(dropPosition1, container, targetQuaternion);
+        if (!dropPose) {
+            console.warn('Drop position out of reach');
+            return null;
+        }
+
+        // 计算放料位上方的位置
+        const dropPositionAbove = new THREE.Vector3(
+            dropPosition.x,
+            dropPosition.y + container.cartonHeight + 4,
+            dropPosition.z
+        );
+
+        // 计算放料位上方的姿态（传入目标旋转，使J6轴与托盘角度一致）
+        const dropPoseAbove = this.inverseKinematics(dropPositionAbove, container, targetQuaternion);
+        if (!dropPoseAbove) {
+            console.warn('Drop position above out of reach');
+            return null;
+        }
+
+        // 生成动作序列
+        const actionSequence = [
+            // 移动到取料位上方
+            {
+                type: 'pose',
+                pose: pickupPoseAbove,
+                duration: 2
+            },
+            // 移动到取料位
+            {
+                type: 'pose',
+                pose: pickupPose,
+                duration: 1
+            },
+            // 吸附容器
+            {
+                type: 'attach',
+                box: container.group || container,
+                duration: 0.5
+            },
+            // 提升容器
+            {
+                type: 'pose',
+                pose: pickupPoseAbove,
+                duration: 1
+            },
+            // 移动到放料位上方
+            {
+                type: 'pose',
+                pose: dropPoseAbove,
+                duration: 2
+            },
+            // 移动到放料位
+            {
+                type: 'pose',
+                pose: dropPose,
+                duration: 1
+            },
+            // 释放容器
+            {
+                type: 'release',
+                targetPosition: dropPosition,
+                targetQuaternion: targetQuaternion,
+                duration: 0.5
+            },
+            // 提升机械臂
+            {
+                type: 'pose',
+                pose: dropPoseAbove,
+                duration: 1
+            },
+            // 回到初始位置
+            {
+                type: 'pose',
+                pose: {
+                    J1AxisAngle: this.initialJ1AxisAngle,
+                    J2AxisAngle: this.initialJ2AxisAngle,
+                    J3AxisAngle: this.initialJ3AxisAngle,
+                    J4AxisAngle: this.initialJ4AxisAngle,
+                    J5AxisAngle: this.initialJ5AxisAngle,
+                    J6AxisAngle: this.initialJ6AxisAngle
+                },
+                duration: 2
+            }
+        ];
+
+        // 更新库位状态
+        targetPallet.updateStorageStatus(level, column, row, 'occupied', '111');
+
+        return actionSequence;
+    }
+
+    // 执行码垛操作
+    executePalletizing(pickupPosition, container, layerIndex, columnIndex, stackingMethod, rowIndex, palletId) {
+        const actionSequence = this.generatePalletizingSequence(pickupPosition, container, layerIndex, columnIndex, stackingMethod, rowIndex ,palletId);
+        if (actionSequence) {
+            return this.gsapComplexAction(actionSequence);
+        }
+        return null;
     }
 }

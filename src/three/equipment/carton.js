@@ -205,7 +205,7 @@ export default class Carton {
         this.parts.gap3 = this._createGap02(-this.cartonLength / 2);
 
         // 创建2D平面文字
-        this._createTextMesh();
+        // this._createTextMesh();
         
         this.group.add(
             this.parts.frame,
@@ -534,7 +534,7 @@ export default class Carton {
     }
 
     // 静态方法：创建实例化纸箱
-    static createInstancedCartons(scene, positions, options = {}) {
+    static createInstancedCartons(scene, positions, options = {}, containerInfos = []) {
         const {
             length = 4,
             width = 3,
@@ -549,8 +549,12 @@ export default class Carton {
 
         // 添加颜色属性，用于实例化高亮显示
         const colors = new Float32Array(positions.length * 3);
-        const colorObj = new THREE.Color(color);
+        let opacity = 1;
         for (let i = 0; i < positions.length; i++) {
+            // 优先使用containerInfos中的颜色，如果没有则使用默认颜色
+            const info = containerInfos[i];
+            const colorObj = new THREE.Color(info?.color || color);
+            opacity = info?.opacity;
             colorObj.toArray(colors, i * 3);
         }
         geometry.setAttribute('color', new THREE.InstancedBufferAttribute(colors, 3));
@@ -559,6 +563,8 @@ export default class Carton {
         const material = new THREE.MeshPhongMaterial({
             color: color,
             specular: 0x333333,
+            transparent: true, // 启用透明度
+            opacity: opacity, // 默认不透明，后续可根据每个实例的opacity调整
             shininess: 5,
             reflectivity: 0.1,
             vertexColors: true // 启用顶点颜色，以便支持实例化颜色
@@ -571,26 +577,36 @@ export default class Carton {
             positions.length
         );
 
-        // 设置每个实例的矩阵
         const matrix = new THREE.Matrix4();
+        
         for (let i = 0; i < positions.length; i++) {
             const position = positions[i];
-            matrix.makeTranslation(position.x, position.y, position.z);
-            instancedMesh.setMatrixAt(i, matrix);
+            const info = containerInfos[i];
+            const rotation = info?.rotation || 0;
+            console.log('旋转角度:', rotation);
+            
+            try {
+                matrix.identity();
+                matrix.makeRotationY(rotation);
+                matrix.setPosition(position);
+                instancedMesh.setMatrixAt(i, matrix);
+            } catch (error) {
+                matrix.identity();
+                matrix.makeTranslation(position.x, position.y, position.z);
+                instancedMesh.setMatrixAt(i, matrix);
+            }
         }
 
-        // 标记实例矩阵需要更新
         instancedMesh.instanceMatrix.needsUpdate = true;
 
-        // 设置用户数据
         instancedMesh.userData = {
             length: length,
             width: width,
             height: height,
-            color: color
+            color: color,
+            containerInfos: containerInfos
         };
 
-        // 添加到场景
         scene.add(instancedMesh);
 
         return instancedMesh;

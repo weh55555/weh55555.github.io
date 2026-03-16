@@ -17,11 +17,32 @@ import { fas } from '@fortawesome/free-solid-svg-icons'
 // 添加所有solid图标到库中
 library.add(fas)
 
-// 初始化WebSocket连接，连接到WCS系统
-const wsClient = new WebSocketClient('ws://localhost:8080/ws/EquipmentControl', commandHandlers);
+// WebSocket连接控制
+let wsClient = null;
+let wsEnabled = false;
 
-// Vue 卸载时关闭
-window.wsClient = wsClient;
+// 初始化WebSocket连接
+function initWebSocket() {
+    if (wsClient) return;
+    wsClient = new WebSocketClient('ws://localhost:8080/ws/EquipmentControl', commandHandlers);
+    window.wsClient = wsClient;
+}
+
+// 监听WebSocket开关事件
+window.addEventListener('toggleWebSocket', (event) => {
+    wsEnabled = event.detail.enabled;
+    if (wsEnabled) {
+        initWebSocket();
+    } else if (wsClient) {
+        wsClient.close();
+        wsClient = null;
+        window.wsClient = null;
+    }
+});
+
+// 初始不自动连接WebSocket，由用户手动控制
+// 如需初始连接，取消注释下面一行
+// wsEnabled = true; initWebSocket();
 
 const app = createApp(App);
 for (const [key, component] of Object.entries(ElementPlusIconsVue)) {

@@ -568,4 +568,72 @@ export default class curvedRollerConveyor extends BaseEquipment {
         });
     }
 
+    // 获取输送线头部位置（起点）
+    getHeadPosition() {
+        const startAngle = 0;
+        const x = Math.cos(startAngle) * this.curveRadius;
+        const z = Math.sin(startAngle) * this.curveRadius;
+
+        const localPos = new THREE.Vector3(x, this.conveyorHeight, z);
+        const worldPos = localPos.clone();
+        worldPos.applyMatrix4(this.group.matrixWorld);
+
+        const direction = new THREE.Vector3(x, 0, z).normalize();
+        direction.applyQuaternion(this.group.quaternion);
+
+        return {
+            position: worldPos,
+            direction: direction,
+            type: 'head'
+        };
+    }
+
+    // 获取输送线尾部位置（终点）
+    getTailPosition() {
+        const endAngle = this.curveAngle;
+        const x = Math.cos(endAngle) * this.curveRadius;
+        const z = Math.sin(endAngle) * this.curveRadius;
+
+        const localPos = new THREE.Vector3(x, this.conveyorHeight, z);
+        const worldPos = localPos.clone();
+        worldPos.applyMatrix4(this.group.matrixWorld);
+
+        const direction = new THREE.Vector3(-Math.cos(endAngle), 0, -Math.sin(endAngle)).normalize();
+        direction.applyQuaternion(this.group.quaternion);
+
+        return {
+            position: worldPos,
+            direction: direction,
+            type: 'tail'
+        };
+    }
+
+    // 获取输送线两端的位置信息
+    getEndpoints() {
+        return {
+            head: this.getHeadPosition(),
+            tail: this.getTailPosition()
+        };
+    }
+
+    // 设置位置（同时更新世界矩阵）
+    setPosition(x, y, z) {
+        this.group.position.set(x, y, z);
+        this.group.updateMatrixWorld(true);
+    }
+
+    // 克隆当前输送线配置
+    cloneConfig() {
+        return {
+            angle: this.angle,
+            curveRadius: this.curveRadius,
+            conveyorLength: this.conveyorLength,
+            conveyorWidth: this.conveyorWidth,
+            conveyorHeight: this.conveyorHeight,
+            conveyorAngle: this.conveyorAngle,
+            drumRadius: this.drumRadius,
+            drumSpeed: this.drumSpeed,
+            guardrailColor: this.guardrailColor
+        };
+    }
 }

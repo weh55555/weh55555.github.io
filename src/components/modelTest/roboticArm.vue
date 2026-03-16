@@ -138,6 +138,14 @@
             <button @click="testPickupAnimation">取货</button>
             <button @click="testPutdownAnimation">放货</button>
             <button @click="gsapSetPose">设置初始姿态</button>
+            
+            <h3>码垛功能测试</h3>
+            <div class="coordinate-display">
+                <h4>坐标信息</h4>
+                <p>取料位: {{ pickupPosition }}</p>
+                <p>放料位: {{ dropPosition }}</p>
+            </div>
+            <button @click="testPalletizing">测试码垛功能</button>
         </div>
         <canvas id="c"></canvas>
     </div>
@@ -146,15 +154,15 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import * as THREE from "three";
-import roboticArms from "../three/equipment/roboticArm";
-import SceneGUI from '../three/ScenGUI';
+import roboticArms from "@/three/equipment/roboticArm";
+import SceneGUI from '@/three/ScenGUI';
 import camera from "@/three/camera";
-import Renderer from "../three/renderer";
+import Renderer from "@/three/renderer";
 import Utils from "@/three/utils";
-import scene from "../three/scene";
-import Pallet from "../three/equipment/pallet";
-import Conveyor from "../three/equipment/rollerConveyor";
-import Carton from "../three/equipment/carton";
+import scene from "@/three/scene";
+import Pallet from "@/three/equipment/pallet";
+import Conveyor from "@/three/equipment/rollerConveyor";
+import Carton from "@/three/equipment/carton";
 
 // 角度控制状态
 const J1AxisAngle = ref(0); // 初始角度（度）
@@ -169,6 +177,10 @@ const roboticArmColor = ref("#fe9154");
 const upperArmHeight = ref(3);
 const J4AxisHeight = ref(3);
 const endEffectorHeight = ref(3.9);
+
+// 坐标信息
+const pickupPosition = ref('(0, 0, 0)');
+const dropPosition = ref('(0, 0, 0)');
 
 // 机械臂实例
 let roboticArm = null;
@@ -321,6 +333,102 @@ const testPutdownAnimation = () => {
 const gsapSetPose = () => {
     if (roboticArm) {
         roboticArm.setInitialPose();
+    }
+};
+
+// 视觉标记对象
+let pickupMarker = null;
+let dropMarker = null;
+
+// 创建坐标标记
+const createCoordinateMarker = (position, color) => {
+    const geometry = new THREE.SphereGeometry(0.5, 16, 16);
+    const material = new THREE.MeshBasicMaterial({ color: color });
+    const marker = new THREE.Mesh(geometry, material);
+    marker.position.copy(position);
+    return marker;
+};
+
+// 测试码垛功能
+const testPalletizing = async () => {
+    console.log('开始测试码垛功能...');
+    if (roboticArm && carton) {
+        // 清除之前的标记
+        if (pickupMarker && pickupMarker.parent) {
+            scene.remove(pickupMarker);
+        }
+        if (dropMarker && dropMarker.parent) {
+            scene.remove(dropMarker);
+        }
+        
+        // 创建托盘
+        const pallet = new Pallet(scene);
+        pallet.group.position.set(8, 0, 0);
+        scene.add(pallet.group);
+        
+        // 绑定托盘
+        roboticArm.bindPallet(pallet);
+        
+        // 固定取料位
+        const pickupPos = new THREE.Vector3(-10, 4.5, 0);
+        pickupPosition.value = `(${pickupPos.x.toFixed(2)}, ${pickupPos.y.toFixed(2)}, ${pickupPos.z.toFixed(2)})`;
+        
+        // 创建取料位标记
+        pickupMarker = createCoordinateMarker(pickupPos, 0x00ff00); // 绿色
+        scene.add(pickupMarker);
+        
+        // 测试放料位计算
+        console.log('测试放料位计算...');
+        const dropPos = roboticArm.calculateDropPosition(
+            pallet, 
+            carton, 
+            0, // 第一层
+            0, // 第一个位置
+            'aligned' // 对齐码垛
+        );
+        console.log('计算的放料位:', dropPos);
+        dropPosition.value = `(${dropPos.x.toFixed(2)}, ${dropPos.y.toFixed(2)}, ${dropPos.z.toFixed(2)})`;
+        
+        // 创建放料位标记
+        dropMarker = createCoordinateMarker(dropPos, 0xff0000); // 红色
+        scene.add(dropMarker);
+        
+        // 测试逆运动学计算
+        console.log('测试逆运动学计算...');
+        const pickupPose = roboticArm.inverseKinematics(pickupPos);
+        console.log('取料位姿态:', pickupPose);
+        
+        const dropPose = roboticArm.inverseKinematics(dropPos);
+        console.log('放料位姿态:', dropPose);
+        
+        // 测试动作序列生成
+        console.log('测试动作序列生成...');
+        const actionSequence = roboticArm.generatePalletizingSequence(
+            pickupPos, 
+            carton, 
+            0, 
+            0, 
+            'aligned'
+        );
+        console.log('生成的动作序列长度:', actionSequence ? actionSequence.length : '失败');
+        
+        // 执行码垛操作
+        console.log('执行码垛操作...');
+        const timeline = roboticArm.executePalletizing(
+            pickupPos, 
+            carton, 
+            0, 
+            0, 
+            'aligned'
+        );
+        
+        if (timeline) {
+            console.log('码垛操作执行成功！');
+            // 播放动画
+            timeline.play();
+        } else {
+            console.error('码垛操作执行失败！');
+        }
     }
 };
 
@@ -504,5 +612,26 @@ button:hover {
 
 .control-panel button:hover {
     background: #0b7dda;
+}
+
+.coordinate-display {
+    background: rgba(255, 255, 255, 0.8);
+    border-radius: 4px;
+    padding: 10px;
+    margin-bottom: 10px;
+    border-left: 4px solid #2196F3;
+}
+
+.coordinate-display h4 {
+    margin: 0 0 8px 0;
+    color: #333;
+    font-size: 14px;
+}
+
+.coordinate-display p {
+    margin: 4px 0;
+    color: #666;
+    font-size: 13px;
+    font-family: monospace;
 }
 </style>

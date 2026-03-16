@@ -14,7 +14,7 @@
                     </div>
                     <div class="form-item">
                         <span class="form-label">巷道编号：</span>
-                        <el-select v-model="InBoundlocation.aisleNo" style="width: 200px" placeholder="请选择巷道编号">
+                        <el-select v-model="InBoundlocation.aisleNo" style="width: 200px" placeholder="请选择巷道编号" @click="refreshShelfOptions">
                             <el-option
                                 v-for="option in shelfOptions"
                                 :key="option"
@@ -56,7 +56,7 @@
                 <div class="operation-card-body">
                     <div class="form-item">
                         <span class="form-label">巷道编号：</span>
-                        <el-select v-model="OutBoundlocation.aisleNo" style="width: 200px" placeholder="请选择巷道编号">
+                        <el-select v-model="OutBoundlocation.aisleNo" style="width: 200px" placeholder="请选择巷道编号" @click="refreshShelfOptions">
                             <el-option
                                 v-for="option in shelfOptions"
                                 :key="option"
@@ -120,7 +120,7 @@
                 <div class="operation-card-body">
                     <div class="form-item">
                         <span class="form-label">巷道编号：</span>
-                        <el-select v-model="randomOccupancyForm.aisleNos" style="width: 200px" placeholder="请选择巷道编号" multiple>
+                        <el-select v-model="randomOccupancyForm.aisleNos" style="width: 200px" placeholder="请选择巷道编号" multiple @click="refreshShelfOptions">
                             <el-option
                                 v-for="option in shelfOptions"
                                 :key="option"
@@ -133,20 +133,70 @@
                         <span class="form-label">箱数量：</span>
                         <el-input v-model="randomOccupancyForm.boxCount" style="width: 200px" placeholder="请输入箱数量" type="number" min="1" />
                     </div>
+                    <div class="form-item">
+                        <span class="form-label">状态：</span>
+                        <el-select v-model="randomOccupancyForm.state" style="width: 200px" placeholder="请选择状态">
+                            <el-option label="无库存" value="1" />
+                            <el-option label="占用" value="2" />
+                            <el-option label="预约" value="3" />
+                            <el-option label="故障" value="4" />
+                        </el-select>
+                    </div>
                     <div class="form-actions">
                         <el-button type="primary" @click="handleRandomOccupancy">确定</el-button>
                     </div>
                 </div>
             </div>
+            
+            <!-- 生成库位 -->
+            <div class="operation-card">
+                <div class="operation-card-header">
+                    <h4>生成库位</h4>
+                </div>
+                <div class="operation-card-body">
+                    <div class="form-item">
+                        <span class="form-label">JSON配置：</span>
+                        <el-input
+                            v-model="generatePositionForm.jsonConfig"
+                            type="textarea"
+                            :rows="6"
+                            style="width: 400px"
+                            placeholder="请输入JSON格式的库位配置"
+                        />
+                    </div>
+                    <div class="form-actions">
+                        <el-button @click="formatJSON">JSON格式化</el-button>
+                        <el-button type="primary" @click="generatePositions">确定</el-button>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
+    
+    <!-- 消息提示组件 -->
+    <MessageToast 
+        :show="message.show"
+        :text="message.text"
+        :type="message.type"
+        @close="message.show = false"
+    />
 </template>
 
 <script setup>
 import { ref, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import MessageToast from '@/components/systemComponent/MessageToast.vue'
 import { getAllShelfKeys, getShelfById } from '@/three/manger/shelfManager'
 import { commandHandlers } from '@/three/webSocket/handlers'
+
+defineProps({
+    data: {
+        type: Object,
+        default: () => ({})
+    }
+})
+
+const emit = defineEmits(['close'])
 
 const InBoundlocation = ref({
     aisleNo: null,
@@ -186,8 +236,31 @@ const containerOptions = ref([])
 // 随机占位表单
 const randomOccupancyForm = ref({
     aisleNos: [],
-    boxCount: 1
+    boxCount: 1,
+    state: '2' // 默认状态为占用
 })
+
+// 生成库位表单
+const generatePositionForm = ref({
+    jsonConfig: ''
+})
+
+// 消息提示状态
+const message = ref({
+    show: false,
+    text: '',
+    type: 'info'
+})
+
+// 显示消息
+const showMessage = (text, type = 'info') => {
+    message.value.text = text;
+    message.value.type = type;
+    message.value.show = true;
+    setTimeout(() => {
+        message.value.show = false;
+    }, 3000);
+};
 
 // 已生成的箱号集合，用于确保不重复
 const generatedContainerIds = new Set()
@@ -205,6 +278,8 @@ const localVisibleStorage = ref(false)
 const localVisibleOutStorage = ref(false)
 const localVisibleCargoGoods = ref(false)
 const localVisibleRandomOccupancy = ref(false)
+// 已选择的库位集合，用于确保不重复选择同一个库位
+const selectedPositions = new Set();
 
 // 容器编号计数器
 let containerCounter = 1
@@ -220,6 +295,11 @@ const viewMode = ref('orbit') // 默认轨道视角
 onMounted(() => {
     shelfOptions.value = getAllShelfKeys()
 })
+
+// 刷新货架选项
+function refreshShelfOptions() {
+    shelfOptions.value = getAllShelfKeys();
+}
 
 // 监听巷道编号变化，更新容器编号选项
 watch(
@@ -313,7 +393,7 @@ async function processStackerQueue(stackerEquipmentId) {
         await executeStackerTask(task)
     } catch (error) {
         console.error('执行堆垛机任务失败:', error)
-        ElMessage.error('执行堆垛机任务失败')
+        showMessage('执行堆垛机任务失败', 'error')
     }
 
     stackerExecutingStatus[stackerEquipmentId] = false
@@ -341,7 +421,7 @@ async function processRoboticArmQueue(roboticArmEquipmentId) {
         await executeRoboticArmTask(task)
     } catch (error) {
         console.error('执行机械臂任务失败:', error)
-        ElMessage.error('执行机械臂任务失败')
+        showMessage('执行机械臂任务失败', 'error')
     }
 
     roboticArmExecutingStatus[roboticArmEquipmentId] = false
@@ -376,7 +456,7 @@ async function executeStackerTask(task) {
         // 异步执行后续动画：容器移动和机械臂动作，不阻塞堆垛机队列
         executePostStackerOutTasks(task).catch(error => {
             console.error('出库后续动画执行错误:', error)
-            ElMessage.error('出库后续动画执行错误')
+            showMessage('出库后续动画执行错误', 'error')
         })
     } else {
         // 入库任务：先从收货位置取货，再放到库位
@@ -435,7 +515,7 @@ async function executePostStackerOutTasks(task) {
     
     // 检查currentNum是否大于4
     if (currentNum > 4) {
-        ElMessage.error(`当前目标位置 ${localDestination} 的任务数量已达上限（4个），无法继续执行！`);
+        showMessage(`当前目标位置 ${localDestination} 的任务数量已达上限（4个），无法继续执行！`, 'error');
         return;
     }
     
@@ -491,13 +571,13 @@ async function storageDialog() {
             !/^\d+$/.test(localColumn) || 
             !/^\d+$/.test(localLevel) || 
             !/^\d+$/.test(localRow)) {
-            ElMessage.error("列、层、排必须为纯数字");
+            showMessage("列、层、排必须为纯数字", 'error');
             return;
         }
 
         // 验证用户输入是否超出范围
         if (localColumn > maxColumn || localLevel > maxLevel || localRow > maxRow) {
-            ElMessage.error(`库位超出范围！最大列：${maxColumn}，最大层：${maxLevel}，最大排：${maxRow}`);
+            showMessage(`库位超出范围！最大列：${maxColumn}，最大层：${maxLevel}，最大排：${maxRow}`, 'error');
             return;
         }
 
@@ -551,7 +631,7 @@ async function storageDialog() {
         processStackerQueue(stackerEquipmentId)
     } catch (error) {
         console.error('入库动画执行失败:', error)
-        ElMessage.error('入库动画执行失败')
+        showMessage('入库动画执行失败', 'error')
     }
 }
 
@@ -577,21 +657,21 @@ async function outStorageDialog() {
 
         // 检验必要参数是否为空
         if (!localContainerId) {
-            ElMessage.error('请选择要出库的容器编号！');
+            showMessage('请选择要出库的容器编号！', 'error');
             return;
         }
         if (!localAisleNo) {
-            ElMessage.error('请选择巷道编号！');
+            showMessage('请选择巷道编号！', 'error');
             return;
         }
         if (!localDestination) {
-            ElMessage.error('请选择目的地！');
+            showMessage('请选择目的地！', 'error');
             return;
         }
 
         const shelf = getShelfById(localAisleNo)
         if (!shelf) {
-            ElMessage.error('未找到对应的巷道信息！');
+            showMessage('未找到对应的巷道信息！', 'error');
             return;
         }
         const stackerEquipmentId = shelf.bindedEquipmentId
@@ -618,14 +698,14 @@ async function outStorageDialog() {
         processStackerQueue(stackerEquipmentId)
     } catch (error) {
         console.error('出库动画执行过程中出错:', error)
-        ElMessage.error('出库动画执行失败')
+        showMessage('出库动画执行失败', 'error')
     }
 }
 
 // 计算真正的路径
 const calculateRealRoute = (startBranch = null, mainRoute, endBranch = null) => {
     if (!mainRoute || !mainRoute.points || mainRoute.points.length < 2) {
-        ElMessage.error('无效的主线路线');
+        showMessage('无效的主线路线', 'error');
         return null;
     }
 
@@ -793,6 +873,88 @@ const handleCancel = (type) => {
     }
 }
 
+// 处理随机占位
+async function handleRandomOccupancy() {
+    try {
+        const { aisleNos, boxCount, state } = randomOccupancyForm.value;
+        
+        // 验证输入
+        if (!aisleNos || aisleNos.length === 0) {
+            showMessage('请选择巷道编号！', 'error');
+            return;
+        }
+        
+        if (!boxCount || boxCount <= 0) {
+            showMessage('请输入有效的箱数量！', 'error');
+            return;
+        }
+        
+        if (!state) {
+            showMessage('请选择状态！', 'error');
+            return;
+        }
+        
+        // 清空已生成的箱号集合和已选择的库位集合，确保每次操作都是独立的
+        generatedContainerIds.clear();
+        selectedPositions.clear();
+        
+        let successCount = 0;
+        let noStockCount = 0;
+        
+        // 执行随机占位
+        for (let i = 0; i < boxCount; i++) {
+            // 随机选择一个巷道
+            const randomAisleIndex = Math.floor(Math.random() * aisleNos.length);
+            const aisleNo = aisleNos[randomAisleIndex];
+            
+            // 随机选择库位
+            const storagePosition = getRandomStoragePosition(aisleNo);
+            if (!storagePosition) {
+                noStockCount++;
+                continue;
+            }
+            
+            // 生成不重复的箱号
+            const containerId = generateUniqueContainerId();
+            
+            // 生成任务号
+            const taskId = `T${Date.now()}${i}`;
+            
+            // 使用选择的state值
+            const stateValue = parseInt(state);
+            
+            // 调用OCCUPANCY方法
+            commandHandlers.executeCommand({
+                parameters: {
+                    aisleNo,
+                    containerId,
+                    taskId,
+                    containerType: 'carton',
+                    state: stateValue,
+                    ...storagePosition
+                },
+                taskType: "OCCUPANCY"
+            });
+            
+            successCount++;
+        }
+        
+        if (successCount > 0 && noStockCount > 0) {
+            ElMessage.success(`成功完成${successCount}个随机占位操作，由于无库存，失败${noStockCount}个占位操作！`);
+        } else if (successCount > 0) {
+            ElMessage.success(`成功完成${successCount}个随机占位操作！`);
+        } else if (noStockCount > 0) {
+            ElMessage.warning(`所有库位均无库存，无法完成占位操作！`);
+        }
+    } catch (error) {
+        console.error('随机占位操作失败:', error);
+        showMessage('随机占位操作失败，请重试！', 'error');
+    } finally {
+        // 清空已选择的库位集合
+        selectedPositions.clear();
+    }
+}
+
 // 生成不重复的箱号，格式为2开头，后跟7位随机数字
 function generateUniqueContainerId() {
     let containerId;
@@ -807,9 +969,6 @@ function generateUniqueContainerId() {
     generatedContainerIds.add(containerId);
     return containerId;
 }
-
-// 已选择的库位集合，用于确保不重复选择同一个库位
-const selectedPositions = new Set();
 
 // 生成库位唯一标识
 function generatePositionKey(aisleNo, level, column, row, depth) {
@@ -841,6 +1000,8 @@ function getRandomStoragePosition(aisleNo) {
     // 将选择的库位添加到集合中，确保不重复选择
     const positionKey = generatePositionKey(aisleNo, selectedPosition.level, selectedPosition.column, selectedPosition.row, selectedPosition.depth);
     selectedPositions.add(positionKey);
+
+    // console.log('可用空闲库位', availablePositions, '所选库位:', selectedPosition)
     
     return { 
         level: selectedPosition.level, 
@@ -850,73 +1011,54 @@ function getRandomStoragePosition(aisleNo) {
     };
 }
 
-// 处理随机占位
-async function handleRandomOccupancy() {
-    try {
-        const { aisleNos, boxCount } = randomOccupancyForm.value;
-        
-        // 验证输入
-        if (!aisleNos || aisleNos.length === 0) {
-            ElMessage.error('请选择巷道编号！');
-            return;
-        }
-        
-        if (!boxCount || boxCount <= 0) {
-            ElMessage.error('请输入有效的箱数量！');
-            return;
-        }
-        
-        // 清空已生成的箱号集合和已选择的库位集合，确保每次操作都是独立的
-        generatedContainerIds.clear();
-        selectedPositions.clear();
-        
-        // 执行随机占位
-        for (let i = 0; i < boxCount; i++) {
-            // 随机选择一个巷道
-            const randomAisleIndex = Math.floor(Math.random() * aisleNos.length);
-            const aisleNo = aisleNos[randomAisleIndex];
-            
-            // 随机选择库位
-            const storagePosition = getRandomStoragePosition(aisleNo);
-            if (!storagePosition) {
-                // ElMessage.warning(`巷道${aisleNo}无法获取有效的库位信息，跳过此箱`);
-                continue;
-            }
-            
-            // 生成不重复的箱号
-            const containerId = generateUniqueContainerId();
-            
-            // 生成任务号
-            const taskId = `T${Date.now()}${i}`;
-            
-            // 调用OCCUPANCY方法
-            commandHandlers.executeCommand({
-                data: {
-                    aisleNo,
-                    containerId,
-                    taskId,
-                    containerType: 'carton',
-                    ...storagePosition
-                },
-                taskType: "OCCUPANCY"
-            });
-        }
-        
-        ElMessage.success(`成功完成${boxCount}个随机占位操作！`);
-    } catch (error) {
-        console.error('随机占位操作失败:', error);
-        ElMessage.error('随机占位操作失败，请重试！');
-    } finally {
-        // 清空已选择的库位集合
-        selectedPositions.clear();
-    }
-}
-
 function addValueToCargoGoods(key, value) {
      if (!localCargoGoods[key]) {
         localCargoGoods[key] = []; // 初始化数组
     }
     localCargoGoods[key].push(value);
+}
+
+// JSON 格式化方法
+function formatJSON() {
+    try {
+        const jsonConfig = generatePositionForm.value.jsonConfig;
+        if (!jsonConfig) {
+            ElMessage.warning('请输入JSON配置');
+            return;
+        }
+        
+        // 尝试解析 JSON
+        const parsed = JSON.parse(jsonConfig);
+        // 格式化 JSON
+        generatePositionForm.value.jsonConfig = JSON.stringify(parsed, null, 2);
+        ElMessage.success('JSON格式化成功');
+    } catch (error) {
+        showMessage('JSON格式错误，请检查输入', 'error');
+    }
+}
+
+// 生成库位方法
+async function generatePositions() {
+    try {
+        const jsonConfig = generatePositionForm.value.jsonConfig;
+        if (!jsonConfig) {
+            showMessage('请输入JSON配置', 'error');
+            return;
+        }
+        
+        // 验证 JSON 格式
+        let config;
+        try {
+            config = JSON.parse(jsonConfig);
+        } catch (error) {
+            showMessage('JSON格式错误，请检查输入', 'error');
+            return;
+        }
+        
+        commandHandlers.executeCommand(config);
+    } catch (error) {
+        showMessage('生成库位失败，请重试', 'error');
+    }
 }
 </script>
 

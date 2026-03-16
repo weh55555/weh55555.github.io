@@ -1,7 +1,8 @@
 // 托盘代码
 import * as THREE from 'three';
+import { BaseEquipment } from "./baseEquipment";
 
-export default class Pallet {
+export default class Pallet extends BaseEquipment {
     /**
      * 创建托盘对象
      * @param {THREE.Scene} scene - Three.js场景
@@ -12,6 +13,15 @@ export default class Pallet {
      * @param {number} options.plasticColor - 塑料颜色（十六进制）
      */
     constructor(scene, options = {}) {
+        const fullConfig = {
+            equipmentType: "PALLET",
+            position: { x: 0, y: 0, z: 0 },
+            rotation: { x: 0, y: 0, z: 0 },
+            name: "Pallet",
+            ...options
+        };
+        super(fullConfig);
+
         this.scene = scene;
         this.group = new THREE.Group();// 主容器
         this.parts = {};// 部件集合
@@ -24,16 +34,25 @@ export default class Pallet {
         this.plasticColor = options.plasticColor || 0x809fff; // 默认蓝色塑料
 
         // 尺寸参数
-        this.palletLength = 11;
-        this.palletWidth = 11;
-        this.palletHeight = 1.5;
-        this.palletAngle = 0;
+        this.storageLength = 11;
+        this.storageWidth = 11;
+        this.storageHeight = 1.5;
+        this.rotationAngle = 0;
+        this.storageLevel = '';// 库位层数
+        this.stackingMethod = '';// 码垛方法
+        this.stackRows = '';// 码垛排数
+        this.stackColumns = '';// 码垛列数
+        this.containerLength = '';
+        this.containerWidth = '';
+        this.containerHeight = '';
 
         // 预存尺寸用于更新检测
-        this.prePalletLength = this.palletLength;
-        this.prePalletWidth = this.palletWidth;
-        this.prePalletHeight = this.palletHeight;
-        this.prePalletAngle = this.palletAngle;
+        this.preStorageLength = this.storageLength;
+        this.preStorageWidth = this.storageWidth;
+        this.preStorageHeight = this.storageHeight;
+        this.preRotationAngle = this.rotationAngle;
+
+        this._locationIdMap = null; // 保存locationId映射
 
         // 纹理存储
         this.textures = {
@@ -170,7 +189,7 @@ export default class Pallet {
         this.parts.bottomPlate = new THREE.Group();
         for (let i = 0; i <= 5; i++) {
             if (i % 2 != 0) {
-                const bottomPlate = this._createBottomPlate(this.palletLength, this.palletWidth, this.palletHeight, i, material);
+                const bottomPlate = this._createBottomPlate(this.storageLength, this.storageWidth, this.storageHeight, i, material);
                 this.parts.bottomPlate.add(bottomPlate);
             }
         }
@@ -181,7 +200,7 @@ export default class Pallet {
             if (i % 2 == 0) {
                 for (let j = 0; j < 5; j++) {
                     if (j % 2 == 0) {
-                        const support = this._createSupport(this.palletLength, this.palletWidth, this.palletHeight, i, j, material);
+                        const support = this._createSupport(this.storageLength, this.storageWidth, this.storageHeight, i, j, material);
                         this.parts.woodenPair.add(support);
                     }
                 }
@@ -190,7 +209,7 @@ export default class Pallet {
 
         // 面板
         this.parts.panel = new THREE.Group();
-        const panel = this._createPanel(this.palletLength, this.palletWidth, this.palletHeight, material);
+        const panel = this._createPanel(this.storageLength, this.storageWidth, this.storageHeight, material);
         this.parts.panel.add(panel);
 
         this.group.add(
@@ -200,42 +219,50 @@ export default class Pallet {
         );
 
         // 创建文字效果
-        this._createTextMesh();
+        // this._createTextMesh();
 
-        this.group.rotation.y = Math.PI * (this.palletAngle / 180); // 设置旋转角度
+        this.group.rotation.y = Math.PI * (this.rotationAngle / 180); // 设置旋转角度
 
         // 收集数据
-        this.group.userData.palletWidth = this.palletWidth;
-        this.group.userData.palletLength = this.palletLength;
-        this.group.userData.palletHeight = this.palletHeight;
-        this.group.userData.palletAngle = this.palletAngle;
+        this.group.userData.storageWidth = this.storageWidth;
+        this.group.userData.storageLength = this.storageLength;
+        this.group.userData.storageHeight = this.storageHeight;
+        this.group.userData.rotationAngle = this.rotationAngle;
         this.group.userData.materialType = this.materialType;
+        this.group.userData.storageLevel = this.storageLevel;
+        this.group.userData.stackingMethod = this.stackingMethod;
+        this.group.userData.stackRows = this.stackRows;
+        this.group.userData.stackColumns = this.stackColumns;
+
         this.group.name = "pallet"
 
         this.scene.add(this.group);
+
+        // 计算并保存世界坐标系的中心坐标
+        this._initStoragePositions();
     }
 
     // 更新托盘属性
     update() {
         // 检测托盘长度变化
-        if (this.palletLength !== this.prePalletLength) {
+        if (this.storageLength !== this.preStorageLength) {
             this._updateAllStructure();
-            this.prePalletLength = this.palletLength;
+            this.preStorageLength = this.storageLength;
         }
         // 检测托盘宽度变化
-        if (this.palletWidth !== this.prePalletWidth) {
+        if (this.storageWidth !== this.preStorageWidth) {
             this._updateAllStructure();
-            this.prePalletWidth = this.palletWidth;
+            this.preStorageWidth = this.storageWidth;
         }
         // 检测托盘高度变化
-        if (this.palletHeight !== this.prePalletHeight) {
+        if (this.storageHeight !== this.preStorageHeight) {
             this._updateAllStructure();
-            this.prePalletHeight = this.palletHeight;
+            this.preStorageHeight = this.storageHeight;
         }
         // 检测托盘角度变化
-        if (this.palletAngle !== this.prePalletAngle) {
+        if (this.rotationAngle !== this.preRotationAngle) {
             this._updateAllStructure();
-            this.prePalletAngle = this.palletAngle;
+            this.preRotationAngle = this.rotationAngle;
         }
     }
 
@@ -250,7 +277,10 @@ export default class Pallet {
 
     // 移除全部组件
     _removeAllComponents() {
-        this.group.remove(this.parts.bottomPlate, this.parts.woodenPair, this.parts.panel);
+        // 先从场景中移除group
+        if (this.scene && this.group) {
+            this.scene.remove(this.group);
+        }
         
         // 移除文字平面
         if (this.textMesh) {
@@ -258,12 +288,17 @@ export default class Pallet {
                 this.group.remove(this.textMesh);
             }
             // 释放资源
-            this.textMesh.geometry.dispose();
-            this.textMesh.material.dispose();
+            if (this.textMesh.geometry) this.textMesh.geometry.dispose();
+            if (this.textMesh.material) this.textMesh.material.dispose();
             this.textMesh = null;
         }
         
+        // 释放资源并清空group
         this._disposeGroup(this.group);
+        if (this.group) {
+            this.group.clear();
+        }
+        this.parts = {};
     }
     
     // 创建2D平面文字Mesh
@@ -330,7 +365,7 @@ export default class Pallet {
         // 托盘面板位置在this.palletHeight（从_createPanel方法可以看出）
         textMesh.position.set(
             0, // 水平居中（相对于托盘）
-            this.palletHeight + 0.5, // 位于托盘面板之上，增大距离确保可见
+            this.storageHeight + 0.5, // 位于托盘面板之上，增大距离确保可见
             0 // 垂直居中（相对于托盘）
         );
         
@@ -363,19 +398,240 @@ export default class Pallet {
 
     // 导入方法的重构托盘属性
     updateParameters(params) {
-        if (params.palletWidth) this.palletWidth = params.palletWidth;
-        if (params.palletLength) this.palletLength = params.palletLength;
-        if (params.palletHeight) this.palletHeight = params.palletHeight;
-        if (params.palletAngle) this.palletAngle = params.palletAngle;
+        if (params.storageWidth) this.storageWidth = params.storageWidth;
+        if (params.storageLength) this.storageLength = params.storageLength;
+        if (params.storageHeight) this.storageHeight = params.storageHeight;
+        if (params.rotationAngle) this.rotationAngle = params.rotationAngle;
         if (params.materialType) this.materialType = params.materialType;
+        if (params.storageLevel) this.storageLevel = params.storageLevel;
+        if (params.stackingMethod) this.stackingMethod = params.stackingMethod;
+        if (params.stackRows) this.stackRows = params.stackRows;
+        if (params.stackColumns) this.stackColumns = params.stackColumns;
 
         // 触发结构重建
         this._updateAllStructure();
 
-        this.prePalletLength = this.palletLength;
-        this.prePalletWidth = this.palletWidth;
-        this.prePalletHeight = this.palletHeight;
-        this.prePalletAngle = this.palletAngle;
+        this.preStorageLength = this.storageLength;
+        this.preStorageWidth = this.storageWidth;
+        this.preStorageHeight = this.storageHeight;
+        this.preRotationAngle = this.rotationAngle;
+    }
+
+    // 初始化库位坐标
+    _initStoragePositions(locationIdOrMap = null) {
+        // 存储库位坐标的数组
+        this.storagePositions = [];
+
+        // 处理传入的参数 - 支持两种格式：
+        // 1. 旧格式: { id, level, column, row }
+        // 2. 新格式: { map: { "level-row-column": locationId } }
+        let locationIdMap = null;
+        if (locationIdOrMap && locationIdOrMap.map) {
+            locationIdMap = locationIdOrMap.map;
+            this._locationIdMap = locationIdMap;
+        } else if (this._locationIdMap) {
+            locationIdMap = this._locationIdMap;
+        }
+
+        switch (this.stackingMethod) {
+            case 'overlap':
+                // 重叠式
+                const length = this.storageLength;
+                const width = this.storageWidth;
+
+                // 计算容器的长度和宽度（考虑实际创建时会乘以0.85）
+                const containerLength = length / this.stackRows;
+                const containerWidth = width / this.stackColumns;
+                const containerHeight = containerWidth * 0.6;
+
+                // 保存实际容器大小（创建时会乘以0.85）
+                this.containerLength = containerWidth;
+                this.containerWidth = containerLength;
+                this.containerHeight = containerHeight / 0.85;
+
+                // 添加缝隙参数（单位：米）
+                const gap = 0.1; // 容器之间的缝隙（行和列方向）
+
+                // 计算容器堆的总长度和总宽度（考虑实际创建时会乘以0.85和缝隙）
+                const totalContainerLength = this.stackRows * containerLength * 0.85 + (this.stackRows - 1) * gap;
+                const totalContainerWidth = this.stackColumns * containerWidth * 0.85 + (this.stackColumns - 1) * gap;
+
+                // 计算容器堆距离托盘边缘的间距
+                const paddingX = (length - totalContainerLength) / 2;
+                const paddingZ = (width - totalContainerWidth) / 2;
+
+                // 计算起始位置（确保整个容器堆居中对齐）
+                const startX = -length / 2 + paddingX + (containerLength * 0.85) / 2;
+                const startZ = -width / 2 + paddingZ + (containerWidth * 0.85) / 2;
+
+                // 计算每个容器的位置，考虑层数和缝隙
+                for (let level = 0; level < this.storageLevel; level++) {
+                    for (let row = 0; row < this.stackRows; row++) {
+                        for (let col = 0; col < this.stackColumns; col++) {
+                            const key = `${level + 1}-${row + 1}-${col + 1}`;
+                            // 计算层间隙：level为0时不添加间隙，level>=1时添加间隙
+                            const currentLevelGap = level === 0 ? 0 : gap;
+                            // 计算Y坐标：箱子中心点 = 托盘表面 + 箱子高度/2 + 后续层的累加
+                            const position = {
+                                x: parseFloat((startX + row * (containerLength * 0.85 + gap)).toFixed(2)),
+                                y: parseFloat((this.storageHeight / 2 + containerHeight / 2 + level * containerHeight + level * currentLevelGap).toFixed(2)),
+                                z: parseFloat((startZ + col * (containerWidth * 0.85 + gap)).toFixed(2)),
+                                level: level + 1, // 层号（从1开始）
+                                row: row + 1, // 行号（从1开始）
+                                column: col + 1, // 列号（从1开始）
+                                status: 'empty',   // 初始状态为空
+                                containerId: null,  // 初始容器编号为空
+                                locationId: locationIdMap ? locationIdMap[key] : (locationIdOrMap && locationIdOrMap.level === level + 1 && locationIdOrMap.row === row + 1 && locationIdOrMap.column === col + 1 ? locationIdOrMap.id : null)
+                            };
+                            this.storagePositions.push(position);
+                        }
+                    }
+                }
+
+                break;
+            case 'aisle':
+                // 层叠方法
+                break;
+            default:
+                // 默认方法
+                break;
+        }
+
+        // 保存库位坐标到group的userData中，便于外部访问
+        this.group.userData.storagePositions = this.storagePositions;
+
+        // 计算并保存世界坐标系的中心坐标
+        this.calculateWorldPositions();
+    }
+
+    // 获取指定库位的坐标
+    getStoragePosition(level, column, row) {
+        // 确保参数有效性
+        if (level < 1 || level > this.storageLevel ||
+            row < 1 || row > this.stackRows ||
+            column < 1 || column > this.stackColumns) {
+            console.warn('无效的库位参数');
+            return null;
+        }
+
+        // 查找匹配的库位坐标
+        return this.storagePositions.find(pos => {
+            return pos.level === level &&
+                   pos.row === row &&
+                   pos.column === column;
+        }) || null;
+    }
+
+    // 更新库位状态
+    updateStorageStatus(level, column, row, status, containerId, depth) {
+        const position = this.getStoragePosition(level, column, row, depth);
+        if (position) {
+            position.status = status;
+            position.containerId = containerId;
+            return true;
+        }
+        return false;
+    }
+
+    // 计算并更新所有库位的世界坐标
+    calculateWorldPositions() {
+        // 获取货架组在世界坐标系中的位置和旋转
+        this.group.updateMatrixWorld(true);
+        const worldMatrix = new THREE.Matrix4().copy(this.group.matrixWorld);
+
+        // 更新每个库位的世界坐标
+        this.storagePositions.forEach(position => {
+            // 创建库位的局部坐标向量
+            const localPosition = new THREE.Vector3(position.x, position.y, position.z);
+
+            // 使用矩阵变换计算世界坐标，正确处理旋转
+            const worldPosition = localPosition.applyMatrix4(worldMatrix);
+
+            // 存储世界坐标
+            position.worldX = worldPosition.x;
+            position.worldY = worldPosition.y;
+            position.worldZ = worldPosition.z;
+        });
+
+        // 更新bracket组的世界坐标
+        this.updateBracketWorldPositions();
+    }
+
+    // 更新搁挡组的世界坐标
+    updateBracketWorldPositions() {
+        // 获取货架组在世界坐标系中的位置
+        const worldPosition = new THREE.Vector3();
+        this.group.updateMatrixWorld(true);
+        worldPosition.setFromMatrixPosition(this.group.matrixWorld);
+
+        // 遍历所有搁挡组
+        this.group.traverse(child => {
+            if (child.isGroup && child.userData && child.userData.level) {
+                // 获取组在世界坐标系中的中心位置
+                const groupWorldPosition = new THREE.Vector3();
+                child.updateMatrixWorld(true);
+                groupWorldPosition.setFromMatrixPosition(child.matrixWorld);
+
+                // 存储组的世界中心坐标
+                child.userData.worldX = groupWorldPosition.x;
+                child.userData.worldY = groupWorldPosition.y;
+                child.userData.worldZ = groupWorldPosition.z;
+            }
+        });
+    }
+
+    // 根据层列排获取库位世界坐标
+    getStorageWorldPosition(level, column, row, depth) {
+        // 确保库位坐标已初始化
+        if (!this.storagePositions || this.storagePositions.length === 0) {
+            this._initStoragePositions();
+            this.calculateWorldPositions();
+        }
+
+        // 根据层、列、排查找对应的库位位置
+        const position = this.storagePositions.find(pos => {
+            return pos.level === level &&
+                   pos.column === column &&
+                   pos.row === row;
+        });
+
+        if (!position) {
+            console.warn(`未找到对应的库位: 层${level}, 列${column}, 排${row}`);
+            return null;
+        }
+
+        // 获取托盘的实际旋转角度（从group.rotation获取）
+        const actualRotationY = this.group ? this.group.rotation.y : 0;
+        const rotationAngle = (actualRotationY * 180 / Math.PI);
+
+        // 返回包含世界坐标的对象
+        return {
+            worldX: position.worldX,
+            worldY: position.worldY,
+            worldZ: position.worldZ,
+            level: position.level,
+            column: position.column,
+            row: position.row,
+            status: position.status,
+            containerId: position.containerId,
+            locationId: position.locationId,
+            // 添加旋转信息 - 使用实际旋转角度
+            rotation: rotationAngle,
+            quaternion: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, actualRotationY, 0))
+        };
+    }
+
+    // 获取托盘的旋转四元数
+    getRotationQuaternion() {
+        // 获取托盘的实际旋转角度（从group.rotation获取）
+        const actualRotationY = this.group ? this.group.rotation.y : 0;
+        return new THREE.Quaternion().setFromEuler(new THREE.Euler(0, actualRotationY, 0));
+    }
+
+    // 获取托盘的旋转角度（角度制）
+    getRotationAngle() {
+        const actualRotationY = this.group ? this.group.rotation.y : 0;
+        return actualRotationY * 180 / Math.PI;
     }
 
     // 创建面板
@@ -440,10 +696,10 @@ export default class Pallet {
         this.textCanvas = null;
         this.textContext = null;
         // 重置预存值
-        this.prePalletLength = this.palletLength;
-        this.prePalletWidth = this.palletWidth;
-        this.prePalletHeight = this.palletHeight;
-        this.prePalletAngle = this.palletAngle;
+        this.preStorageLength = this.storageLength;
+        this.preStorageWidth = this.storageWidth;
+        this.preStorageHeight = this.storageHeight;
+        this.preRotationAngle = this.rotationAngle;
 
         // 重新加载纹理并创建模型
         this._loadTextures().then(() => {

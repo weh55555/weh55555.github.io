@@ -8,7 +8,7 @@ const camera = new THREE.PerspectiveCamera(
   1000,
 );
 
-camera.position.set(150, 150, 150);
+camera.position.set(0, 150, -150);
 camera.lookAt(0, 0, 0);
 
 export default camera;

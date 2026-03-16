@@ -9,7 +9,7 @@
                 </div>
                 <div class="form-item">
                     <span class="form-label">巷道编号：</span>
-                    <el-select v-model="InBoundlocation.aisleNo" style="width: 200px" placeholder="请选择巷道编号">
+                    <el-select v-model="InBoundlocation.aisleNo" style="width: 200px" placeholder="请选择巷道编号" @click="refreshShelfOptions">
                         <el-option
                             v-for="option in shelfOptions"
                             :key="option"
@@ -54,7 +54,7 @@
             <div class="dialog-footer">
                 <div class="form-item">
                     <span class="form-label">巷道编号：</span>
-                    <el-select v-model="OutBoundlocation.aisleNo" style="width: 200px" placeholder="请选择巷道编号">
+                    <el-select v-model="OutBoundlocation.aisleNo" style="width: 200px" placeholder="请选择巷道编号" @click="refreshShelfOptions">
                         <el-option
                             v-for="option in shelfOptions"
                             :key="option"
@@ -120,7 +120,7 @@
             <div class="dialog-footer">
                 <div class="form-item">
                     <span class="form-label">巷道编号：</span>
-                    <el-select v-model="randomOccupancyForm.aisleNos" style="width: 200px" placeholder="请选择巷道编号" multiple>
+                    <el-select v-model="randomOccupancyForm.aisleNos" style="width: 200px" placeholder="请选择巷道编号" multiple @click="refreshShelfOptions">
                         <el-option
                             v-for="option in shelfOptions"
                             :key="option"
@@ -271,6 +271,11 @@ const viewMode = ref('orbit') // 默认轨道视角
 onMounted(() => {
     shelfOptions.value = getAllShelfKeys()
 })
+
+// 刷新货架选项
+function refreshShelfOptions() {
+    shelfOptions.value = getAllShelfKeys();
+}
 
 // 监听巷道编号变化，更新容器编号选项
 watch(

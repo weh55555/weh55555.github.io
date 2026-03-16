@@ -6,6 +6,7 @@ import Carton from '../equipment/carton';
 const containers = new Map();
 const ghostBoxes = new Map();
 const instancedCartonGroups = new Map(); // 存储实例化纸箱组
+const containerDetails = new Map(); // 存储容器详细信息
 
 class ContainerManager {
     constructor(scene, physics) {
@@ -64,18 +65,87 @@ class ContainerManager {
             containerIds.push(info.containerId);
         }
 
-        // 创建实例化纸箱
-        const instancedMesh = Carton.createInstancedCartons(this.scene, positions, options);
-        
+        // 创建实例化纸箱，传递containerInfos以支持每个实例的自定义颜色和旋转
+        const instancedMesh = Carton.createInstancedCartons(this.scene, positions, options, containerInfos);
+
         // 存储实例化组信息
         instancedCartonGroups.set(groupId, {
             mesh: instancedMesh,
             containerIds: containerIds,
-            positions: positions
+            positions: positions,
+            containerInfos: containerInfos
         });
-        console.log(instancedCartonGroups)
-
+        
         return instancedMesh;
+    }
+
+    // 更新容器状态（颜色等）
+    updateContainerStatus(containerId, statusInfo) {
+        const { color, opacity, containerId: newContainerId } = statusInfo;
+        
+        // 处理实例化容器
+        for (const [groupId, groupInfo] of instancedCartonGroups.entries()) {
+            const containerIndex = groupInfo.containerIds.indexOf(containerId);
+            if (containerIndex !== -1) {
+                // 更新containerInfos中的数据
+                if (groupInfo.containerInfos[containerIndex]) {
+                    if (color !== undefined) {
+                        groupInfo.containerInfos[containerIndex].color = color;
+                    }
+                    if (opacity !== undefined) {
+                        groupInfo.containerInfos[containerIndex].opacity = opacity;
+                    }
+                    if (newContainerId) {
+                        groupInfo.containerIds[containerIndex] = newContainerId;
+                        groupInfo.containerInfos[containerIndex].containerId = newContainerId;
+                    }
+                }
+                
+                // 更新颜色属性
+                if (color && groupInfo.mesh && groupInfo.mesh.geometry) {
+                    const colorAttr = groupInfo.mesh.geometry.getAttribute('color');
+                    if (colorAttr) {
+                        const colorObj = new THREE.Color(color);
+                        colorObj.toArray(colorAttr.array, containerIndex * 3);
+                        colorAttr.needsUpdate = true;
+                    }
+                }
+                
+                return true;
+            }
+        }
+        
+        return false;
+    }
+
+    // 获取容器信息
+    getContainerInfo(containerId) {
+        for (const [groupId, groupInfo] of instancedCartonGroups.entries()) {
+            const containerIndex = groupInfo.containerIds.indexOf(containerId);
+            if (containerIndex !== -1) {
+                return {
+                    groupId,
+                    index: containerIndex,
+                    info: groupInfo.containerInfos[containerIndex]
+                };
+            }
+        }
+        return null;
+    }
+
+    // 根据实例索引和mesh获取容器信息
+    getContainerInfoByInstance(instancedMesh, instanceId) {
+        for (const [groupId, groupInfo] of instancedCartonGroups.entries()) {
+            if (groupInfo.mesh === instancedMesh && instanceId < groupInfo.containerInfos.length) {
+                return {
+                    groupId,
+                    index: instanceId,
+                    info: groupInfo.containerInfos[instanceId],
+                    containerId: groupInfo.containerIds[instanceId]
+                };
+            }
+        }
+        return null;
     }
 
     removeContainer(id) {
@@ -95,9 +165,10 @@ class ContainerManager {
         for (const [groupId, groupInfo] of instancedCartonGroups.entries()) {
             const containerIndex = groupInfo.containerIds.indexOf(id);
             if (containerIndex !== -1) {
-                // 从数组中移除
+                // 从数组中移除（同步删除所有相关数组）
                 groupInfo.containerIds.splice(containerIndex, 1);
                 groupInfo.positions.splice(containerIndex, 1);
+                groupInfo.containerInfos.splice(containerIndex, 1);
                 
                 // 更新实例化网格
                 if (groupInfo.mesh) {
@@ -110,7 +181,8 @@ class ContainerManager {
                             width: groupInfo.mesh.userData.width || 3,
                             height: groupInfo.mesh.userData.height || 2,
                             color: groupInfo.mesh.userData.color || 0xedcba4
-                        }
+                        },
+                        groupInfo.containerInfos
                     );
                     
                     // 从场景中移除旧的网格
@@ -136,6 +208,19 @@ class ContainerManager {
                 break;
             }
         }
+        
+        // 移除容器详细信息
+        containerDetails.delete(id);
+    }
+    
+    // 设置容器详细信息
+    setContainerDetails(containerId, details) {
+        containerDetails.set(containerId, details);
+    }
+    
+    // 获取容器详细信息
+    getContainerDetails(containerId) {
+        return containerDetails.get(containerId);
     }
 
     registerGhostBox(stackerId, ghostGroup) {
@@ -206,4 +291,51 @@ export function registerContainer(container) {
 // 从容器管理器中移除容器
 export function unregisterContainer(containerId) {
     containers.delete(containerId);
+    containerDetails.delete(containerId);
+}
+
+// 获取容器详细信息
+export function getContainerDetails(containerId) {
+    return containerDetails.get(containerId);
+}
+
+// 获取实例化容器的信息（通过mesh和instanceId）
+export function getContainerInfoByInstance(instancedMesh, instanceId) {
+    for (const [groupId, groupInfo] of instancedCartonGroups.entries()) {
+        if (groupInfo.mesh === instancedMesh && instanceId < groupInfo.containerInfos.length) {
+            return {
+                groupId,
+                index: instanceId,
+                info: groupInfo.containerInfos[instanceId],
+                containerId: groupInfo.containerIds[instanceId]
+            };
+        }
+    }
+    return null;
+}
+
+// 清理所有容器（用于组件卸载时）
+export function clearAllContainers() {
+    // 清理传统容器
+    containers.clear();
+    
+    // 清理幽灵箱
+    ghostBoxes.clear();
+    
+    // 清理实例化纸箱组
+    instancedCartonGroups.forEach((group) => {
+        if (group.mesh) {
+            // 释放资源
+            if (group.mesh.geometry) {
+                group.mesh.geometry.dispose();
+            }
+            if (group.mesh.material) {
+                group.mesh.material.dispose();
+            }
+        }
+    });
+    instancedCartonGroups.clear();
+    
+    // 清理容器详细信息
+    containerDetails.clear();
 }

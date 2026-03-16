@@ -12,13 +12,30 @@
 
         <div class="subheader">
             <div v-if="currentNav === 'home'" class="subheader-content">
+                <div class="subheader-content-home" :class="{ active: isEditMode }" @click="toggleEditMode">
+                    <font-awesome-icon :icon="['fa-solid', isEditMode ? 'fa-toggle-on' : 'fa-toggle-off']" />
+                    <div class="subheader-content-home-text">
+                        {{ isEditMode ? '退出编辑' : '编辑模式' }}
+                    </div>
+                </div>
                 <div class="subheader-content-home" @click="addWindow('monitor')">
                     <font-awesome-icon :icon="['fa-solid', 'fa-desktop']" />
                     <div class="subheader-content-home-text">
-                        监控
+                        监 控 
                     </div>
                 </div>
-
+                <div class="subheader-content-home" @click="addWindow('operationOptions')">
+                    <font-awesome-icon :icon="['fa-solid', 'fa-gear']" />
+                    <div class="subheader-content-home-text">
+                        操作选项 
+                    </div>
+                </div>
+                <div class="subheader-content-home" @click="openFullscreenMonitor">
+                    <font-awesome-icon :icon="['fa-solid', 'fa-expand-arrows-alt']" />
+                    <div class="subheader-content-home-text">
+                        全屏监控
+                    </div>
+                </div>
                 <div class="subheader-content-home" @click="addWindow('Performanceonitor')">
                         <font-awesome-icon :icon="['fas', 'chart-line']" />
                     <div class="subheader-content-home-text">
@@ -38,12 +55,6 @@
                 报表管理 - 数据分析
             </div>
             <div v-else-if="currentNav === 'settings'" class="subheader-content">
-                <div class="subheader-content-settings" :class="{ active: isEditMode }" @click="toggleEditMode">
-                    <font-awesome-icon :icon="['fa-solid', isEditMode ? 'fa-toggle-on' : 'fa-toggle-off']" />
-                    <div class="subheader-content-settings-text">
-                        {{ isEditMode ? '退出编辑' : '编辑模式' }}
-                    </div>
-                </div>
                 <div class="subheader-content-settings" @click="addWindow('DataMaintenance')">
                     <font-awesome-icon :icon="['fa-solid', 'fa-file-lines']" />
                     <div class="subheader-content-settings-text">
@@ -56,18 +67,20 @@
                         组件库
                     </div>
                 </div>
-                <div class="subheader-content-settings">
+                <div class="subheader-content-settings" @click="openBox()">
                     <font-awesome-icon :icon="['fas', 'save']" />
                     <div class="subheader-content-settings-text">
                         保存
                     </div>
                 </div>
-                <div class="subheader-content-settings">
+                <div class="subheader-content-settings" @click="handleImport()">
                     <font-awesome-icon :icon="['fas', 'upload']" />
                     <div class="subheader-content-settings-text">
                         导入
                     </div>
                 </div>
+                <!-- 隐藏的文件输入元素，用于从文件资源管理器中选择JSON文件 -->
+                <input type="file" ref="fileInput" accept=".json" style="display: none;" @change="handleFileSelect" />
             </div>
         </div>
 
@@ -137,7 +150,8 @@ import ComponentsLibrary from './component/ComponentsLibrary.vue';
 import DataMaintenance from './component/DataMaintenance.vue';
 import ManualOperation from './component/ManualOperation.vue';
 import ContainerInfoWindow from './component/ContainerInfoWindow.vue';
-
+import EquipmentInfoWindow from './component/EquipmentInfoWindow.vue';
+import OperationOptions from './component/OperationOptions.vue';
 
 const currentTime = ref('');
 const windowsContainer = ref(null);
@@ -146,6 +160,8 @@ const borderSize = ref(10);
 const bordersVisible = ref(true);
 // 编辑模式状态
 const isEditMode = ref(false);
+// 文件输入元素引用
+const fileInput = ref(null);
 
 // 调整拖拽范围和窗口大小
 const isDragging = ref(false);
@@ -221,6 +237,16 @@ const windowTemplates = {
         icon: 'fa-box',
         component: ContainerInfoWindow
     },
+    equipmentInfo: {
+        title: '设备参数',
+        icon: 'fa-cog',
+        component: EquipmentInfoWindow
+    },
+    operationOptions: {
+        title: '操作选项',
+        icon: 'fa-cog',
+        component: OperationOptions
+    },
 };
 
 // 生成窗口ID
@@ -249,9 +275,45 @@ const toggleEditMode = () => {
     }
 };
 
+// 保存场景
+const openBox = () => {
+    if (typeof window !== 'undefined' && window.openBox) {
+        window.openBox();
+    }
+}
+
+// 处理导入功能
+const handleImport = () => {
+    // 触发文件选择对话框
+    if (fileInput.value) {
+        fileInput.value.click();
+    }
+};
+
+// 处理文件选择
+const handleFileSelect = (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    // 检查文件类型是否为JSON
+    if (!file.name.endsWith('.json')) {
+        alert('请选择JSON文件！');
+        return;
+    }
+
+    if (typeof window !== 'undefined' && window.loadScene) {
+        window.loadScene(file);
+    }
+};
+
 // 打开容器信息窗口
 const openContainerInfoWindow = (containerData) => {
     addWindow('containerInfo', containerData);
+};
+
+// 打开设备信息窗口
+const openEquipmentInfoWindow = (equipmentData) => {
+    addWindow('equipmentInfo', equipmentData);
 };
 
 // 更新时间函数
@@ -276,8 +338,8 @@ const addWindow = (type, data = null) => {
   
   if (existingWindow) {
     // 如果已存在相同类型的窗口，激活并聚焦到该窗口
-    // 如果是容器信息窗口，更新数据
-    if (type === 'containerInfo' && data) {
+    // 如果是容器信息窗口或设备信息窗口，更新数据
+    if ((type === 'containerInfo' || type === 'equipmentInfo') && data) {
       existingWindow.data = data;
     }
     activateWindow(existingWindow);
@@ -296,7 +358,7 @@ const addWindow = (type, data = null) => {
   let height = 0;
   
   // 对于容器信息窗口，使用固定大小和位置
-  if (type === 'containerInfo') {
+  if (type === 'containerInfo' || type === 'equipmentInfo') {
     width = 300;
     height = 450;
     left = containerRect.width - width - 20;
@@ -395,6 +457,77 @@ const addWindow = (type, data = null) => {
   windows.value.push(newWindow);
   activateWindow(newWindow);
 };
+
+// 全屏监控功能
+const openFullscreenMonitor = () => {
+  const container = document.querySelector('.windows-container');
+  if (!container) return;
+  
+  // 先将窗口设置为最大
+  const monitorWindow = windows.value.find(w => w.type === 'monitor');
+  if (monitorWindow) {
+    // 如果已存在监控窗口，直接最大化并全屏
+    if (!monitorWindow.maximized) {
+      toggleMaximize(monitorWindow);
+    }
+    activateWindow(monitorWindow);
+    // 最大化后进入全屏
+    if (!document.fullscreenElement) {
+      container.requestFullscreen().catch(err => {
+        console.error('进入全屏失败:', err);
+      });
+    }
+    // 全屏后再次调整窗口大小以确保填满
+    setTimeout(() => {
+      const win = windows.value.find(w => w.type === 'monitor');
+      if (win) {
+        win.width = window.innerWidth;
+        win.height = window.innerHeight;
+        windows.value = [...windows.value];
+      }
+    }, 300);
+  } else {
+    // 创建新窗口并最大化
+    addWindow('monitor');
+    // 等待窗口创建后最大化，然后再进入全屏
+    setTimeout(() => {
+      const newMonitorWindow = windows.value.find(w => w.type === 'monitor');
+      if (newMonitorWindow) {
+        if (!newMonitorWindow.maximized) {
+          toggleMaximize(newMonitorWindow);
+        }
+        // 最大化完成后进入全屏
+        setTimeout(() => {
+          if (!document.fullscreenElement) {
+            container.requestFullscreen().catch(err => {
+              console.error('进入全屏失败:', err);
+            });
+          }
+          // 全屏后再次调整窗口大小以确保填满
+          setTimeout(() => {
+            const win = windows.value.find(w => w.type === 'monitor');
+            if (win) {
+              win.width = window.innerWidth;
+              win.height = window.innerHeight;
+              windows.value = [...windows.value];
+            }
+          }, 200);
+        }, 150);
+       }
+    }, 100);
+  }
+};
+
+// 监听全屏变化事件
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) {
+    // 退出全屏时恢复窗口大小
+    const monitorWindow = windows.value.find(w => w.type === 'monitor');
+    if (monitorWindow && monitorWindow.maximized) {
+      toggleMaximize(monitorWindow);
+    }
+  }
+});
 
 // 关闭窗口
 const removeWindow = (window) => {
@@ -1187,6 +1320,7 @@ onMounted(() => {
     // 存储到全局，便于MonitorCanvas调用
     if (typeof window !== 'undefined') {
         window.openContainerInfoWindow = openContainerInfoWindow;
+        window.openEquipmentInfoWindow = openEquipmentInfoWindow;
     }
 
     // 添加初始窗口
@@ -1292,15 +1426,16 @@ onUnmounted(() => {
     justify-content: center;
     gap: 4px;
     cursor: pointer;
-    padding: 8px 12px;
+    padding: 10px 16px;
     border-radius: 4px;
-    transition: background-color 0.2s ease;
+    transition: all 0.2s ease;
     text-align: center;
+    background-color: transparent;
 }
 
 /* 悬停效果 */
 .subheader-content-home:hover, .subheader-content-settings:hover {
-    background-color: #e0e0e0;
+    background-color: #e8e8e8;
 }
 
 .body {
@@ -1418,8 +1553,9 @@ onUnmounted(() => {
 /* 窗口内容样式 */
 .window-content {
     flex: 1;
-    overflow: auto;
+    overflow: hidden;
     font-size: 0.9rem;
+    position: relative;
 }
 
 .window-content h3 {

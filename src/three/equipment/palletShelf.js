@@ -22,6 +22,7 @@ export default class PalletShelf extends BaseEquipment {
             partitionSpace: 0.4,// 隔板间隔
             aisleInterval: 15,//巷道间隔
         };
+        this.rowType = config.rowType || 'double'; // 排数类型：single或double
         this.pickUpPosition = null;// 取料位地址
         this.disChargePosition = null;// 放料位地址
         this.bindedEquipmentId = null;// 绑定的设备编号
@@ -32,11 +33,16 @@ export default class PalletShelf extends BaseEquipment {
         this.FloorHeight = 3;// 标准层高
         this.storageLevel = this.shelvesHeight / this.storageHeight; // 库位层数
         this.singleDeepShelfAngle = 0;// 单深位库位在Y轴的坐标
+        this.containerLength = '';
+        this.containerWidth = '';
+        this.containerHeight = '';
+
 
         this._isAlarming = false;// 是否报警
         this._isSelected = false;// 是否被选中
         this._blinkIntervalId = null;
         this.aisleNo = null;// 巷道编号
+        this.containerCountPerColumn = 1;// 立柱间存放容器数量
 
         this.colomnLength = 0.8;// 立库长度
         this.colomnWidth = 0.8;// 立库宽度
@@ -45,6 +51,8 @@ export default class PalletShelf extends BaseEquipment {
         this.supportLength = 0.8;// 立柱支撑长度
         this.supportWidth = 0.8;// 立柱支撑宽度
 
+        this.rotationAngle = 0;// 旋转角度
+        this.preRowType = this.rowType;// 用于检测排数变化
         this.preStorageLength = this.storageLength; // 用于检测库位长度变化
         this.preStorageWidth = this.storageWidth;// 用于检测库位宽度变化
         this.preStorageHeight = this.storageHeight;// 用于检测库位高度变化
@@ -54,6 +62,9 @@ export default class PalletShelf extends BaseEquipment {
         this.preShelvesDepth = this.params.shelvesDepth;// 用于检测库位深度变化
         this.preAisleInterval = this.params.aisleInterval;// 用于检测巷道间距变化
         this.preSingleDeepShelfAngle = this.singleDeepShelfAngle;// 用于检测单深位库位在Y轴的坐标变化
+        this.preRotationAngle = this.rotationAngle;// 用于检测旋转角度变化
+
+        this._locationIdMap = null; // 保存locationId映射
 
         // 初始化共享材质
         this.shareMaterials = {
@@ -91,9 +102,12 @@ export default class PalletShelf extends BaseEquipment {
             columnCount += 2; // 每一层的两个立柱
             columnCount += 2 * (this.params.shelvesColumn + 1); // 根据库位列数的立柱
         }
-        for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
-            columnCount += 2; // 右列每一层的两个立柱
-            columnCount += 2 * (this.params.shelvesColumn + 1); // 右列根据库位列数的立柱
+        // 只有在double模式下才计算右侧立柱
+        if (this.rowType === 'double') {
+            for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
+                columnCount += 2; // 右列每一层的两个立柱
+                columnCount += 2 * (this.params.shelvesColumn + 1); // 右列根据库位列数的立柱
+            }
         }
         
         // 初始化立柱几何体
@@ -122,16 +136,19 @@ export default class PalletShelf extends BaseEquipment {
             }
         }
 
-        // 右列立柱
-        for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
-            // 每层的两个立柱
-            this._setInstanceMatrix(instancedColumnMesh, instanceId++, this.params.aisleInterval / 2 + this.storageWidth * depth, this.shelvesHeight / 2, this.storageLength / 2, matrix);
-            this._setInstanceMatrix(instancedColumnMesh, instanceId++, this.params.aisleInterval / 2 + this.storageWidth + this.storageWidth * depth, this.shelvesHeight / 2, this.storageLength / 2, matrix);
-            
-            // 根据库位列数更新
-            for (let i = 0; i <= this.params.shelvesColumn; i++) {
-                this._setInstanceMatrix(instancedColumnMesh, instanceId++, this.params.aisleInterval / 2 + this.storageWidth * depth, this.shelvesHeight / 2, -this.storageLength / 2 + this.storageLength * i, matrix);
-                this._setInstanceMatrix(instancedColumnMesh, instanceId++, this.params.aisleInterval / 2 + this.storageWidth + this.storageWidth * depth, this.shelvesHeight / 2, -this.storageLength / 2 + this.storageLength * i, matrix);
+        // 只有在double模式下才生成右侧立柱
+        if (this.rowType === 'double') {
+            // 右列立柱
+            for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
+                // 每层的两个立柱
+                this._setInstanceMatrix(instancedColumnMesh, instanceId++, this.params.aisleInterval / 2 + this.storageWidth * depth, this.shelvesHeight / 2, this.storageLength / 2, matrix);
+                this._setInstanceMatrix(instancedColumnMesh, instanceId++, this.params.aisleInterval / 2 + this.storageWidth + this.storageWidth * depth, this.shelvesHeight / 2, this.storageLength / 2, matrix);
+                
+                // 根据库位列数更新
+                for (let i = 0; i <= this.params.shelvesColumn; i++) {
+                    this._setInstanceMatrix(instancedColumnMesh, instanceId++, this.params.aisleInterval / 2 + this.storageWidth * depth, this.shelvesHeight / 2, -this.storageLength / 2 + this.storageLength * i, matrix);
+                    this._setInstanceMatrix(instancedColumnMesh, instanceId++, this.params.aisleInterval / 2 + this.storageWidth + this.storageWidth * depth, this.shelvesHeight / 2, -this.storageLength / 2 + this.storageLength * i, matrix);
+                }
             }
         }
         
@@ -153,8 +170,10 @@ export default class PalletShelf extends BaseEquipment {
             for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
                 supportCount += 1; // 左列每个深度的一个支撑
                 supportCount += this.params.shelvesColumn + 1; // 左列根据库位列数的支撑
-                supportCount += 1; // 右列每个深度的一个支撑
-                supportCount += this.params.shelvesColumn + 1; // 右列根据库位列数的支撑
+                if (this.rowType === 'double') {
+                    supportCount += 1; // 右列每个深度的一个支撑
+                    supportCount += this.params.shelvesColumn + 1; // 右列根据库位列数的支撑
+                }
             }
         }
         
@@ -183,12 +202,15 @@ export default class PalletShelf extends BaseEquipment {
                     this._setInstanceMatrixWithRotation(instancedSupportMesh, instanceId++, -(this.params.aisleInterval + this.storageWidth) / 2 - this.storageWidth * depth, h * j, -this.storageLength / 2 + this.storageLength * i, (j % 2 === 0 ? -1 : 1) * θ, matrix);
                 }
 
-                // 右列立柱支撑
-                this._setInstanceMatrixWithRotation(instancedSupportMesh, instanceId++, (this.params.aisleInterval + this.storageWidth) / 2 + this.storageWidth * depth, h * j, this.storageLength / 2, (j % 2 === 0 ? -1 : 1) * θ, matrix);
-                
-                // 根据库位列数更新右列支撑
-                for (let i = 0; i <= this.params.shelvesColumn; i++) {
-                    this._setInstanceMatrixWithRotation(instancedSupportMesh, instanceId++, (this.params.aisleInterval + this.storageWidth) / 2 + this.storageWidth * depth, h * j, -this.storageLength / 2 + this.storageLength * i, (j % 2 === 0 ? -1 : 1) * θ, matrix);
+                // 只有在double模式下才生成右侧支撑
+                if (this.rowType === 'double') {
+                    // 右列立柱支撑
+                    this._setInstanceMatrixWithRotation(instancedSupportMesh, instanceId++, (this.params.aisleInterval + this.storageWidth) / 2 + this.storageWidth * depth, h * j, this.storageLength / 2, (j % 2 === 0 ? -1 : 1) * θ, matrix);
+                    
+                    // 根据库位列数更新右列支撑
+                    for (let i = 0; i <= this.params.shelvesColumn; i++) {
+                        this._setInstanceMatrixWithRotation(instancedSupportMesh, instanceId++, (this.params.aisleInterval + this.storageWidth) / 2 + this.storageWidth * depth, h * j, -this.storageLength / 2 + this.storageLength * i, (j % 2 === 0 ? -1 : 1) * θ, matrix);
+                    }
                 }
             }
         }
@@ -205,7 +227,7 @@ export default class PalletShelf extends BaseEquipment {
         let crossbarNum = this.shelvesHeight / this.storageHeight;
         
         // 计算需要的横梁数量
-        const crossbarSectionCount = this.params.shelvesDepth * this.params.shelvesColumn * crossbarNum * 2; // 每个列号、每个层号、左右各一个横梁
+        const crossbarSectionCount = this.params.shelvesDepth * this.params.shelvesColumn * crossbarNum * (this.rowType === 'double' ? 2 : 1); // 每个列号、每个层号、左右各一个横梁（仅double模式）
         const crossbarPerSection = 2; // 每个section有2个横梁
         const totalCrossbarCount = crossbarSectionCount * crossbarPerSection;
         
@@ -230,9 +252,12 @@ export default class PalletShelf extends BaseEquipment {
                     this._setInstanceMatrix(instancedCrossbarMesh, instanceId++, -(this.params.aisleInterval / 2 + this.storageWidth * depth), 2 + (i - 1) * this.storageHeight, this.storageLength * j, matrix);
                     this._setInstanceMatrix(instancedCrossbarMesh, instanceId++, -this.params.aisleInterval / 2, 2 + (i - 1) * this.storageHeight, this.storageLength * j, matrix);
                     
-                    // 右侧横梁
-                    this._setInstanceMatrix(instancedCrossbarMesh, instanceId++, this.params.aisleInterval / 2 + this.storageWidth * depth, 2 + (i - 1) * this.storageHeight, this.storageLength * j, matrix);
-                    this._setInstanceMatrix(instancedCrossbarMesh, instanceId++, this.params.aisleInterval / 2, 2 + (i - 1) * this.storageHeight, this.storageLength * j, matrix);
+                    // 只有在double模式下才生成右侧横梁
+                    if (this.rowType === 'double') {
+                        // 右侧横梁
+                        this._setInstanceMatrix(instancedCrossbarMesh, instanceId++, this.params.aisleInterval / 2 + this.storageWidth * depth, 2 + (i - 1) * this.storageHeight, this.storageLength * j, matrix);
+                        this._setInstanceMatrix(instancedCrossbarMesh, instanceId++, this.params.aisleInterval / 2, 2 + (i - 1) * this.storageHeight, this.storageLength * j, matrix);
+                    }
                 }
             }
         }
@@ -249,7 +274,7 @@ export default class PalletShelf extends BaseEquipment {
             this.parts.shelf,// 搁板
         );
 
-        this.group.rotation.y = Math.PI * (this.singleDeepShelfAngle / 180); // 设置旋转角度
+        this.group.rotation.y = Math.PI * (this.rotationAngle / 180); // 设置旋转角度
 
         // 收集数据
         this.group.userData.storageLength = this.storageLength;// 单个库位长度
@@ -261,6 +286,9 @@ export default class PalletShelf extends BaseEquipment {
         this.group.userData.shelvesDepth = this.params.shelvesDepth;// 库位深度
         this.group.userData.aisleInterval = this.params.aisleInterval;//巷道间隔
         this.group.userData.singleDeepShelfAngle = this.singleDeepShelfAngle;// 单深位库位在Y轴的坐标
+        this.group.userData.containerCountPerColumn = this.containerCountPerColumn;// 立柱间存放容器数量
+        this.group.userData.rotationAngle = this.rotationAngle;// 旋转角度
+
         this.group.name = "palletShelf"
 
         this.scene.add(this.group);
@@ -331,15 +359,27 @@ export default class PalletShelf extends BaseEquipment {
 
     updateParameters(params) {
         // 1. 更新根属性（根据你的 JSON 结构）
-        if (params.storageLength !== undefined) this.storageLength = params.storageLength;
-        if (params.storageWidth !== undefined) this.storageWidth = params.storageWidth;
-        if (params.storageHeight !== undefined) this.storageHeight = params.storageHeight;
+        if (params.storageLength !== undefined) {
+            this.storageLength = params.storageLength;
+            this.containerLength = params.storageLength;
+        }
+        if (params.storageWidth !== undefined) {
+            this.storageWidth = params.storageWidth;
+            this.containerWidth = params.storageWidth;
+        }
+        if (params.storageHeight !== undefined) {
+            this.storageHeight = params.storageHeight;
+            this.containerHeight = params.storageHeight;
+        }
         if (params.storageLevel !== undefined) this.storageLevel = params.storageLevel;
         if (params.rowNum !== undefined) this.params.rowNum = params.rowNum;
         if (params.shelvesColumn !== undefined) this.params.shelvesColumn = params.shelvesColumn;
         if (params.shelvesDepth !== undefined) this.params.shelvesDepth = params.shelvesDepth;
         if (params.aisleInterval !== undefined) this.params.aisleInterval = params.aisleInterval;
         if (params.singleDeepShelfAngle !== undefined) this.singleDeepShelfAngle = params.singleDeepShelfAngle;
+        if (params.rowType !== undefined) this.rowType = params.rowType;
+        if (params.containerCountPerColumn !== undefined) this.containerCountPerColumn = params.containerCountPerColumn;
+        if (params.rotationAngle !== undefined) this.rotationAngle = params.rotationAngle;
 
         // 更新依赖的计算属性
         this.shelvesHeight = this.storageHeight * this.storageLevel;
@@ -354,11 +394,13 @@ export default class PalletShelf extends BaseEquipment {
         this.preStorageHeight = this.storageHeight;
         this.preStorageLevel = this.storageLevel;
         this.preRowNum = this.params.rowNum;
+        this.preRowType = this.rowType;
         this.preInterval = this.params.interval;
         this.preShelvesColumn = this.params.shelvesColumn;
         this.preShelvesDepth = this.params.shelvesDepth;
         this.preAisleInterval = this.params.aisleInterval;
         this.preSingleDeepShelfAngle = this.singleDeepShelfAngle;
+        this.preRotationAngle = this.rotationAngle;
 
     }
 
@@ -378,6 +420,9 @@ export default class PalletShelf extends BaseEquipment {
             this.storageLength !== this.preStorageLength;
 
         if (sizeChanged) {
+            this.containerLength = this.storageLength;
+            this.containerWidth = this.storageWidth;
+            this.containerHeight = this.storageHeight;
             this.shelvesHeight = this.storageHeight * this.storageLevel;
             this._updateAllStructure();
             this.preStorageWidth = this.storageWidth;
@@ -406,6 +451,18 @@ export default class PalletShelf extends BaseEquipment {
         if (this.params.shelvesDepth !== this.preShelvesDepth) {
             this._updateAllStructure();
             this.preShelvesDepth = this.params.shelvesDepth;
+        }
+
+        // 检查旋转角度变化
+        if (this.rotationAngle !== this.preRotationAngle) {
+            this._updateAllStructure();
+            this.preRotationAngle = this.rotationAngle;
+        }
+
+        // 检测库位排数变化
+        if(this.rowType !== this.preRowType) {
+            this._updateAllStructure();
+            this.preRowType = this.rowType;
         }
 
     }
@@ -497,46 +554,66 @@ export default class PalletShelf extends BaseEquipment {
     }
 
     // 初始化库位坐标
-    _initStoragePositions() {
+    _initStoragePositions(locationIdOrMap = null) {
         // 存储库位坐标的数组
         this.storagePositions = [];
+
+        // 处理传入的参数 - 支持两种格式：
+        // 1. 旧格式: { id, level, column, depth, row }
+        // 2. 新格式: { map: { "level-column-depth-row": locationId } }
+        let locationIdMap = null;
+        if (locationIdOrMap && locationIdOrMap.map) {
+            locationIdMap = locationIdOrMap.map;
+            this._locationIdMap = locationIdMap;
+        } else if (this._locationIdMap) {
+            locationIdMap = this._locationIdMap;
+        }
 
         // 计算每个库位的坐标
         for (let depth = 0; depth < this.params.shelvesDepth; depth++) {
             for (let level = 0; level < this.storageLevel; level++) {
                 // 左排库位
-                for (let column = 0; column < this.params.shelvesColumn; column++) {
+                for (let column = 0; column < this.params.shelvesColumn * this.containerCountPerColumn; column++) {
+                    const containerWidth = this.storageLength / this.containerCountPerColumn;
+                    const key = `${level + 1}-${column + 1}-${depth + 1}-2`;
                     const position = {
                         x: -(this.params.aisleInterval / 2 + this.storageWidth / 2 + this.storageWidth * depth) ,
                         y: 2 + level * this.storageHeight,
-                        z: this.storageLength * column,
+                        z: (column + 0.5) * containerWidth - this.storageLength / 2,
                         level: level + 1, // 层号（从1开始）
                         column: column + 1, // 列号（从1开始）
                         depth: depth + 1, // 深度号（从1开始）
                         row: 2,
                         side: 'right',     // 右侧货架
                         status: 'empty',   // 初始状态为空
-                        containerId: null  // 初始容器编号为空
+                        containerId: null,  // 初始容器编号为空
+                        locationId: locationIdMap ? locationIdMap[key] : (locationIdOrMap && locationIdOrMap.level === level + 1 && locationIdOrMap.column === column + 1 && locationIdOrMap.depth === depth + 1 && locationIdOrMap.row === 2 ? locationIdOrMap.id : null)
                     };
                     this.storagePositions.push(position);
                 }
-          
+            
 
-                // 右排库位
-                for (let column = 0; column < this.params.shelvesColumn; column++) {
-                    const position = {
-                        x: (this.params.aisleInterval / 2 + this.storageWidth / 2 + this.storageWidth * depth),
-                        y: 2 + level * this.storageHeight,
-                        z: this.storageLength * column,
-                        level: level + 1, // 层号（从1开始）
-                        column: column + 1, // 列号（从1开始）
-                        depth: depth + 1, // 深度号（从1开始）
-                        row: 1 ,
-                        side: 'left',    // 左侧货架
-                        status: 'empty',   // 初始状态为空
-                        containerId: null  // 初始容器编号为空
-                    };
-                    this.storagePositions.push(position);
+                // 只有在double模式下才生成右侧库位
+                if (this.rowType === 'double') {
+                    // 右排库位
+                    for (let column = 0; column < this.params.shelvesColumn * this.containerCountPerColumn; column++) {
+                        const containerWidth = this.storageLength / this.containerCountPerColumn;
+                        const key = `${level + 1}-${column + 1}-${depth + 1}-1`;
+                        const position = {
+                            x: (this.params.aisleInterval / 2 + this.storageWidth / 2 + this.storageWidth * depth),
+                            y: 2 + level * this.storageHeight,
+                            z: (column + 0.5) * containerWidth - this.storageLength / 2,
+                            level: level + 1, // 层号（从1开始）
+                            column: column + 1, // 列号（从1开始）
+                            depth: depth + 1, // 深度号（从1开始）
+                            row: 1 ,
+                            side: 'left',    // 左侧货架
+                            status: 'empty',   // 初始状态为空
+                            containerId: null,  // 初始容器编号为空
+                            locationId: locationIdMap ? locationIdMap[key] : (locationIdOrMap && locationIdOrMap.level === level + 1 && locationIdOrMap.column === column + 1 && locationIdOrMap.depth === depth + 1 && locationIdOrMap.row === 1 ? locationIdOrMap.id : null)
+                        };
+                        this.storagePositions.push(position);
+                    }
                 }
             }
         }
@@ -549,11 +626,11 @@ export default class PalletShelf extends BaseEquipment {
     }
 
     // 获取指定库位的坐标
-    getStoragePosition(level, column, side, depth) {
+    getStoragePosition(level, column, row, depth) {
         // 确保参数有效性
         if (level < 1 || level > this.storageLevel ||
-            column < 1 || column > this.params.shelvesColumn ||
-            (side !== 'left' && side !== 'right')) {
+            column < 1 || column > this.params.shelvesColumn * this.containerCountPerColumn ||
+            (row < 1 && row > this.params.rowNum)) {
             console.warn('无效的库位参数');
             return null;
         }
@@ -570,7 +647,7 @@ export default class PalletShelf extends BaseEquipment {
         return this.storagePositions.find(pos => {
             let match = pos.level === level &&
                         pos.column === column &&
-                        pos.side === side;
+                        pos.row === row;
             
             // 如果提供了深度参数，则匹配深度
             if (depth !== undefined && depth !== null) {
@@ -582,8 +659,8 @@ export default class PalletShelf extends BaseEquipment {
     }
 
     // 更新库位状态
-    updateStorageStatus(level, column, side, status, containerId, depth) {
-        const position = this.getStoragePosition(level, column, side, depth);
+    updateStorageStatus(level, column, row, status, containerId, depth) {
+        const position = this.getStoragePosition(level, column, row, depth);
         if (position) {
             position.status = status;
             position.containerId = containerId;
@@ -594,7 +671,7 @@ export default class PalletShelf extends BaseEquipment {
 
     // 计算并更新所有库位的世界坐标
     calculateWorldPositions() {
-        // 获取货架组在世界坐标系中的位置和旋转
+        // 获取货架组在世界坐标系中的位置和旋转，包括父组的变换
         this.group.updateMatrixWorld(true);
         const worldMatrix = new THREE.Matrix4().copy(this.group.matrixWorld);
 
@@ -603,7 +680,7 @@ export default class PalletShelf extends BaseEquipment {
             // 创建库位的局部坐标向量
             const localPosition = new THREE.Vector3(position.x, position.y, position.z);
 
-            // 使用矩阵变换计算世界坐标，正确处理旋转
+            // 使用矩阵变换计算世界坐标，正确处理旋转（包括父组的旋转）
             const worldPosition = localPosition.applyMatrix4(worldMatrix);
 
             // 存储世界坐标
@@ -684,7 +761,8 @@ export default class PalletShelf extends BaseEquipment {
             depth: position.depth,
             side: position.side,
             status: position.status,
-            containerId: position.containerId
+            containerId: position.containerId,
+            locationId: position.locationId
         };
     }
 

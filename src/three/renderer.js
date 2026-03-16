@@ -223,6 +223,14 @@ class Renderer extends THREE.WebGLRenderer {
     return this.controls ? this.controls.enableDamping : false;
   }
 
+  // 启用/禁用自动旋转
+  setAutoRotate(enabled, speed = 1) {
+    if (this.controls) {
+      this.controls.autoRotate = enabled;
+      this.controls.autoRotateSpeed = speed;
+    }
+  }
+
 }
 
 export default Renderer;

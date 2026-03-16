@@ -7,7 +7,6 @@ import { getShelfById } from "../manger/shelfManager";
 import { ElMessage } from 'element-plus';
 import animationManager from '../manger/animationManager';
 
-
 let containerManager = null;
 let scene = null;
 let allRoute = null;
@@ -81,6 +80,76 @@ const spatialGrid = new SpatialGrid(20);
 
 // 预计算网格大小，减少重复计算
 const GRID_CELL_SIZE = 20;
+
+async function GENERATEMODEL(commands) {
+    try {
+        console.log('生成库位配置:', commands)
+        
+        for (const equipment of commands.Equipments) {
+            
+            const category = equipment.Category;
+            const model = equipment.Model.split('*');
+            const rowCount = parseInt(model[0]) || 1;
+            const columnCount = parseInt(model[1]) || 1;
+            const layerCount = parseInt(model[2]) || 1;
+            
+            const shelfTypeMap = {
+                'ASRS': 'ASRSShelf',
+                'RACK': 'palletShelf',
+                'SHELF': 'partitionShelf',
+                'FLOOR': 'pallet'
+            };
+            
+            // 筛选属于当前设备的 Boxs 数据（通过 OwnerTitle 匹配）
+            const equipmentBoxData = (commands.Boxs || []).filter(box => box.OwnerTitle === equipment.Title);
+            
+            const location = {
+                id: equipment.Title,
+                shelfType: shelfTypeMap[category] || 'ASRSShelf',
+                belongName: equipment.Title,
+                belongDescription: equipment.Title,
+                shelfGroupCount: 1,
+                columnCount: columnCount,
+                layerCount: layerCount,
+                depthCount: parseInt(equipment.Deep),
+                rowType: rowCount === 1 ? 'single' : 'double',
+                locationSpacing: 1,
+                groupSpacing: 0,
+                locationWidth: equipment.Width / 1000,
+                locationHeight: equipment.Height / 1000,
+                locationLength: equipment.Length / 1000,
+                x: equipment.X,
+                z: equipment.Z,
+                rotationAngle: equipment.Angle || 0,
+                containerCountPerColumn: 1,
+                boxData: equipmentBoxData
+            };
+            
+            // 如果是FLOOR类型（pallet），设置堆叠相关参数
+            if (category === 'FLOOR') {
+                location.stackingMethod = 'overlap';
+                location.stackRows = rowCount;
+                location.stackColumns = columnCount;
+            }
+            
+            if (window.generateModel) {
+                const result = window.generateModel(location);
+                if (result && commands.Facility) {
+                    setTimeout(() => {
+                        if (window.setSaveSceneDefaultName) {
+                            window.setSaveSceneDefaultName(commands.Facility);
+                        }
+                    }, 100);
+                }
+            } else {
+                console.warn('generateModel 函数未定义');
+            }
+        }
+    } catch (error) {
+        console.error('GENERATEMODEL 函数执行出错:', error);
+        return;
+    }
+}
 
 async function INBOUND(commands) {
     try {
@@ -428,12 +497,13 @@ async function INCONVEY(commands) {
 
 // 库存占位 - 支持批量处理
 async function OCCUPANCY(commands) {
+    console.log(commands);
     try {
         // 检查是否为批量命令
         if (Array.isArray(commands)) {
             // 按巷道分组处理
             const commandsByAisle = commands.reduce((acc, cmd) => {
-                const aisleNo = cmd.data.aisleNo;
+                const aisleNo = cmd.parameters.aisleNo;
                 if (!acc[aisleNo]) {
                     acc[aisleNo] = [];
                 }
@@ -443,11 +513,23 @@ async function OCCUPANCY(commands) {
 
             // 对每个巷道批量处理
             for (const [aisleNo, aisleCommands] of Object.entries(commandsByAisle)) {
+                // 保存容器详细信息
+                aisleCommands.forEach(cmd => {
+                    if (cmd.data && containerManager) {
+                        const containerId = cmd.parameters.containerId;
+                        containerManager.setContainerDetails(containerId, cmd.data);
+                    }
+                });
                 await processAisleOccupancy(aisleNo, aisleCommands);
             }
         } else {
             // 单个命令处理
             const aisleNo = commands.data.aisleNo;
+            // 保存容器详细信息
+            if (commands.data && containerManager) {
+                const containerId = commands.parameters.containerId;
+                containerManager.setContainerDetails(containerId, commands.data);
+            }
             await processAisleOccupancy(aisleNo, [commands]);
         }
     } catch (error) {
@@ -455,6 +537,15 @@ async function OCCUPANCY(commands) {
         return;
     }
 }
+
+// 状态颜色映射
+const stateColorMap = {
+    0: null,                           // 无库位/移除
+    1: 0xcdcfd2,                       // 空库位（浅灰）
+    2: 0x38A8E5,                       // 有库存（蓝色）
+    3: 0xfe780e,                       // 有预约/待执行（橙色）
+    4: 0xC82909                        // 库位异常/故障（红色）
+};
 
 // 处理单个巷道的占位请求
 async function processAisleOccupancy(aisleNo, commands) {
@@ -466,70 +557,127 @@ async function processAisleOccupancy(aisleNo, commands) {
             return;
         }
 
-        // 收集容器信息
-        const containerInfos = [];
-        const containerIds = [];
+        // 收集需要添加和需要更新的容器信息
+        const newContainerInfos = [];
+        const updateContainerInfos = [];
 
-        // 检查库位是否已经被占用并收集位置信息
         for (const cmd of commands) {
-            const containerId = cmd.data.containerId;
-            const taskId = cmd.data.taskId;
-            const containerType = cmd.data.containerType;
-            const level = parseInt(cmd.data.level);
-            const column = parseInt(cmd.data.column);
-            const row = parseInt(cmd.data.row);
-            const depth = parseInt(cmd.data.depth);
+            const containerId = cmd.parameters.containerId;
+            const taskId = cmd.parameters.taskId;
+            const containerType = cmd.parameters.containerType;
+            const level = parseInt(cmd.parameters.level);
+            const column = parseInt(cmd.parameters.column);
+            const row = parseInt(cmd.parameters.row);
+            const depth = parseInt(cmd.parameters.depth);
+            const state = parseInt(cmd.parameters.state);
 
-            // 检查库位是否已经被占用
-            if (shelf.isStorageOccupied) {
-                const isOccupied = shelf.isStorageOccupied(level, column, row, depth);
-                if (isOccupied) {
-                    console.error(`库位 ${aisleNo}-${level}-${column}-${row}-${depth} 已经被占用`);
-                    continue;
+            // 获取库位信息
+            const storagePosition = shelf.getStorageWorldPosition(level, column, row, depth);
+            
+            // 获取状态对应的颜色
+            const color = stateColorMap[state];
+
+            // 检查容器是否已存在
+            const existingContainer = containerManager.getContainerInfo(containerId);
+
+            if (state === 0 || color === null) {
+                // state为0或无效状态，移除容器
+                if (existingContainer) {
+                    containerManager.removeContainer(containerId);
+                    shelf.updateStorageStatus(level, column, row, 'empty', null, depth);
                 }
-            } else {
-                // 备选方案：直接检查 storagePositions
-                const storagePosition = shelf.storagePositions.find(
-                    pos => pos.level === level && pos.column === column && pos.row === row && pos.depth === depth
-                );
-                if (storagePosition && storagePosition.status === 'occupied') {
-                    console.error(`库位 ${aisleNo}-${level}-${column}-${row}-${depth} 已经被占用`);
-                    continue;
-                }
+                continue;
             }
 
-            // 获取库位世界坐标
-            const storagePosition = shelf.getStorageWorldPosition(level, column, row, depth);
-
-            // 更新库位状态为占用
-            shelf.updateStorageStatus(level, column, storagePosition.side, 'occupied', containerId, depth);
-
-            // 仅在需要时添加容器模型
-            if (cmd.data.needVisualization !== false && containerType === 'carton') {
-                const position = new THREE.Vector3(
-                    storagePosition.worldX,
-                    storagePosition.worldY,
-                    storagePosition.worldZ
-                );
-
-                containerInfos.push({
-                    containerId: containerId,
-                    taskId: taskId,
-                    position: position
+            if (existingContainer) {
+                // 容器已存在，更新状态
+                containerManager.updateContainerStatus(containerId, { color });
+                updateContainerInfos.push({
+                    containerId,
+                    state,
+                    level,
+                    column,
+                    row,
+                    depth
                 });
+            } else {
+                // 容器不存在，需要添加
+                if (containerType === 'carton' && cmd.parameters.needVisualization !== false) {
+                    const position = new THREE.Vector3(
+                        storagePosition.worldX,
+                        storagePosition.worldY,
+                        storagePosition.worldZ
+                    );
 
+                    let rotation = 0;
+                    try {
+                        if (shelf.group) {
+                            if (typeof shelf.group.getWorldRotation === 'function') {
+                                const worldRotation = new THREE.Euler();
+                                shelf.group.getWorldRotation(worldRotation);
+                                rotation = worldRotation.y;
+                            } else {
+                                rotation = shelf.group.rotation.y;
+                            }
+                            
+                            if (shelf.group.parent) {
+                                if (typeof shelf.group.parent.getWorldRotation === 'function') {
+                                    const parentWorldRotation = new THREE.Euler();
+                                    shelf.group.parent.getWorldRotation(parentWorldRotation);
+                                    if (rotation === 0) {
+                                        rotation = parentWorldRotation.y;
+                                    }
+                                } else {
+                                    if (rotation === 0) {
+                                        rotation = shelf.group.parent.rotation.y;
+                                    }
+                                }
+                            }
+                        }
+                    } catch (error) {
+                        rotation = Math.PI / 2;
+                    }
+
+                    newContainerInfos.push({
+                        containerId,
+                        taskId,
+                        position,
+                        rotation,
+                        color,
+                        opacity: 1,
+                        locationId: storagePosition ? storagePosition.locationId : null,
+                        level,
+                        column,
+                        row,
+                        depth
+                    });
+                }
             }
         }
 
-        // 批量创建实例化纸箱
-        if (containerInfos.length > 0) {
-            const groupId = `aisle_${aisleNo}_${Date.now()}`;
-            containerManager.addInstancedCartonContainers(groupId, containerInfos, {
-                length: 4,
-                width: 3,
-                height: 2,
-                color: 0xedcba4
-            });
+        // 添加新容器
+        if (newContainerInfos.length > 0) {
+            const containerCountPerColumn = shelf.containerCountPerColumn || 1;
+            const containerWidth = shelf.containerLength / containerCountPerColumn * 0.85;
+            const containerLength = shelf.containerWidth * 0.85;
+            const containerHeight = shelf.containerHeight * 0.85;
+            
+            try {
+                const groupId = `aisle_${aisleNo}_${Date.now()}`;
+                containerManager.addInstancedCartonContainers(groupId, newContainerInfos, {
+                    length: containerLength,
+                    width: containerWidth,
+                    height: containerHeight,
+                    color: 0xedcba4
+                });
+                
+                // 更新库位状态
+                newContainerInfos.forEach(info => {
+                    shelf.updateStorageStatus(info.level, info.column, info.row, 'occupied', info.containerId, info.depth);
+                });
+            } catch (error) {
+                console.error('添加容器失败:', error);
+            }
         }
     } catch (error) {
         console.error('processAisleOccupancy 函数执行出错:', error);
@@ -1060,7 +1208,8 @@ const commandQueueManager = {
         OUTBOUND: [],
         INCONVEY: [],
         ALARM: [],
-        REALTIME_STATUS: []
+        REALTIME_STATUS: [],
+        GENERATEMODEL: []
     },
     // 是否正在处理
     isProcessing: false,
@@ -1093,7 +1242,7 @@ const commandQueueManager = {
             await this.processQueue("OCCUPANCY");
 
             // 处理其他命令队列
-            const otherTaskTypes = ["INBOUND", "OUTBOUND", "INCONVEY", "ALARM", "REALTIME_STATUS"];
+            const otherTaskTypes = ["INBOUND", "OUTBOUND", "INCONVEY", "ALARM", "REALTIME_STATUS", "GENERATEMODEL"];
             for (const taskType of otherTaskTypes) {
                 await this.processQueue(taskType);
             }
@@ -1140,6 +1289,8 @@ const commandQueueManager = {
                             return ALARM(cmd);
                         case "REALTIME_STATUS":
                             return REALTIME_STATUS(cmd);
+                        case "GENERATEMODEL":
+                            return GENERATEMODEL(cmd);  
                         default:
                             return Promise.resolve();
                     }
@@ -2043,3 +2194,6 @@ export const commandHandlers = {
         return mainTimeline;
     }
 }
+
+// 导出containerManager，以便其他模块可以访问
+export { containerManager };
